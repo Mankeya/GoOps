@@ -1,0 +1,5 @@
+rules:
+  # Project license is an owner decision (tracked in docs/project-profile.md OPEN table).
+  info-license: off
+  # The documented development server is localhost; production URLs are deployment concern.
+  no-server-example.com: off
