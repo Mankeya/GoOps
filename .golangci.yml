@@ -12,7 +12,6 @@ linters:
           arguments: [checkPrivateReceivers, sayRepetitiveInsteadOfStutters]
         - name: package-comments
   exclusions:
-    presets: []
     rules:
       # Generated code is never edited by hand.
       - path: internal/api/gen/
