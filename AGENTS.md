@@ -36,6 +36,16 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 - No screen code without a UX spec and design tokens in `docs/design/`.
 - Never commit secrets. Never print secrets in logs or output.
 
+## Delivery workflow (main is protected)
+1. Branch from an up-to-date `main`: `type/short-description` (`feat/`, `fix/`, `docs/`, `ci/`, `chore/`...).
+2. Commit with Conventional Commits; run `make check` (plus `make test-integration` for store/SQL changes).
+3. Push the branch, open a PR with the template, then watch CI until all required checks are green.
+4. Stop there: the owner reviews, approves and squash-merges. Report the PR link and check status.
+- Never push to `main`, force-push shared branches, merge PRs, or use `--admin`/bypass.
+- Never change branch protection, repository settings, secrets or required checks; propose it to the owner.
+- CI/CD changes: follow `docs/runbooks/ci-cd.md` (make-target parity, pinned versions, required check names).
+- Publishing (tags, releases, container images) needs explicit owner approval each time.
+
 ## Token rules
 - Search before reading (grep / ranges). Do not open whole large files or generated code.
 - Read contracts (OpenAPI, SQL migrations) instead of inferring behavior from code.
@@ -47,3 +57,4 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 - New behavior has tests; bug fixes have a regression test.
 - Contract, migration and docs updated in the same change.
 - Commit messages follow Conventional Commits.
+- Work is on a branch with an open PR whose required checks are green (owner merges).
