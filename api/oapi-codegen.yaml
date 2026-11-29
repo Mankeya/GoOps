@@ -1,0 +1,8 @@
+# oapi-codegen config (ADR 0006). Regenerate with `make gen`; never edit the output.
+package: gen
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+output-options:
+  skip-prune: false

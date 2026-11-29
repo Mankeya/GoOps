@@ -1,0 +1,729 @@
+openapi: 3.0.3
+info:
+  title: GoOps API
+  version: 0.1.0
+  description: |
+    Unified Network Management Platform - client API (/api/v1).
+    Agent surface lives under /agent/v1 (ADR 0010), realtime under /ws.
+
+    Authentication (ADR 0007): `POST /api/v1/auth/login` sets two httpOnly cookies,
+    `access_token` (15 min, path /api/v1) and `refresh_token` (7 days, path /api/v1/auth).
+    Tokens are never returned in response bodies.
+
+    Authorization: role `admin` may read and write; role `user` is read-only.
+  license:
+    name: TBD  # decided by owner before publishing
+servers:
+  - url: http://localhost:8080
+    description: development
+tags:
+  - name: health
+  - name: auth
+  - name: networks
+  - name: devices
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Process liveness
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      operationId: getReadyz
+      summary: Readiness of dependencies
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: All dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        "503":
+          description: A dependency is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create the first (admin) user
+      description: Only allowed while no user exists (bootstrap). Afterwards it returns 403.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRegister'
+      responses:
+        "201":
+          description: Admin user created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Authenticate and set the session cookies
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLogin'
+      responses:
+        "200":
+          description: Authenticated; `access_token` and `refresh_token` cookies are set
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Rotate the refresh token and issue a new access token
+      description: Reusing an already rotated refresh token revokes the whole token family.
+      tags: [auth]
+      security:
+        - refreshCookie: []
+      responses:
+        "200":
+          description: Session renewed; both cookies are replaced
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current refresh token family and clear the cookies
+      tags: [auth]
+      security:
+        - refreshCookie: []
+      responses:
+        "204":
+          description: Logged out (also returned when no session was present)
+  /api/v1/auth/me:
+    get:
+      operationId: getMe
+      summary: Current authenticated user
+      tags: [auth]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/networks:
+    get:
+      operationId: listNetworks
+      summary: List networks (sites)
+      tags: [networks]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        "200":
+          description: A page of networks ordered by creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createNetwork
+      summary: Create a network (admin)
+      tags: [networks]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkCreate'
+      responses:
+        "201":
+          description: Network created
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Network'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /api/v1/networks/{networkId}:
+    parameters:
+      - $ref: '#/components/parameters/networkId'
+    get:
+      operationId: getNetwork
+      summary: Get a network
+      tags: [networks]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The network
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Network'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/devices:
+    get:
+      operationId: listDevices
+      summary: List devices
+      tags: [devices]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+        - name: networkId
+          in: query
+          description: Only devices of this network
+          schema:
+            type: string
+            format: uuid
+        - name: group
+          in: query
+          description: Only devices with this group label
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          description: Only devices with this status
+          schema:
+            $ref: '#/components/schemas/DeviceStatus'
+      responses:
+        "200":
+          description: A page of devices ordered by creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createDevice
+      summary: Register a device (admin)
+      tags: [devices]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceCreate'
+      responses:
+        "201":
+          description: Device created
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /api/v1/devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/deviceId'
+    get:
+      operationId: getDevice
+      summary: Get a device
+      tags: [devices]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateDevice
+      summary: Partially update a device (admin)
+      description: Fields that are absent stay unchanged. `status` is owned by the Monitor Engine and cannot be set.
+      tags: [devices]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdate'
+      responses:
+        "200":
+          description: Updated device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteDevice
+      summary: Delete a device (admin)
+      tags: [devices]
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: Short-lived access token (JWT) set by login/refresh
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: Opaque rotating refresh token set by login/refresh
+  headers:
+    SetCookie:
+      description: httpOnly, SameSite=Strict session cookies (Secure outside development)
+      schema:
+        type: string
+    Location:
+      description: URL of the created resource
+      schema:
+        type: string
+  parameters:
+    limit:
+      name: limit
+      in: query
+      description: Page size (default 50, max 200)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's `nextCursor`
+      schema:
+        type: string
+        maxLength: 200
+    networkId:
+      name: networkId
+      in: path
+      required: true
+      description: Network id
+      schema:
+        type: string
+        format: uuid
+    deviceId:
+      name: deviceId
+      in: path
+      required: true
+      description: Device id
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [up, down]
+          example: up
+    Role:
+      type: string
+      enum: [admin, user]
+    User:
+      type: object
+      required: [id, email, role, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        createdAt:
+          type: string
+          format: date-time
+    UserRegister:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: admin@example.com
+        password:
+          type: string
+          minLength: 12
+          maxLength: 72
+          description: 12-72 characters (bcrypt input limit)
+    UserLogin:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+          maxLength: 72
+    Session:
+      type: object
+      required: [user, expiresIn]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        expiresIn:
+          type: integer
+          description: Seconds until the access token expires
+          example: 900
+    Network:
+      type: object
+      required: [id, name, description, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: hq
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    NetworkCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique name of the network/site
+          example: branch-poa
+        description:
+          type: string
+          maxLength: 500
+    NetworkList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Network'
+        nextCursor:
+          type: string
+          nullable: true
+    DeviceType:
+      type: string
+      enum: [server, switch, router, firewall, other]
+    DeviceMethod:
+      type: string
+      enum: [agentless, agent]
+    DeviceStatus:
+      type: string
+      enum: [up, down, unknown]
+    Device:
+      type: object
+      required: [id, networkId, name, host, type, group, method, intervalSeconds, timeoutSeconds, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        networkId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: core-sw-01
+        host:
+          type: string
+          description: IP address (canonical form) or DNS hostname (lower-case); unique per network
+          example: 10.0.0.1
+        type:
+          $ref: '#/components/schemas/DeviceType'
+        group:
+          type: string
+          description: Free label for filtering (may be empty)
+        method:
+          $ref: '#/components/schemas/DeviceMethod'
+        intervalSeconds:
+          type: integer
+          example: 60
+        timeoutSeconds:
+          type: integer
+          example: 5
+        status:
+          $ref: '#/components/schemas/DeviceStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DeviceCreate:
+      type: object
+      required: [networkId, name, host, type, method]
+      additionalProperties: false
+      properties:
+        networkId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+        type:
+          $ref: '#/components/schemas/DeviceType'
+        group:
+          type: string
+          maxLength: 100
+        method:
+          $ref: '#/components/schemas/DeviceMethod'
+        intervalSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+          default: 60
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 5
+          description: Must be lower than intervalSeconds
+    DeviceUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+        type:
+          $ref: '#/components/schemas/DeviceType'
+        group:
+          type: string
+          maxLength: 100
+        method:
+          $ref: '#/components/schemas/DeviceMethod'
+        intervalSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 60
+    DeviceList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+        nextCursor:
+          type: string
+          nullable: true
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          example: host
+        code:
+          type: string
+          example: host.invalid
+        message:
+          type: string
+    Problem:
+      type: object
+      description: RFC 9457 problem details with GoOps extensions
+      required: [type, title, status, detail, code, requestId]
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: Stable machine-readable key; clients branch on this
+          example: device.host_conflict
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Not authenticated
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Conflicts with an existing resource
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Rate limited; see Retry-After
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
