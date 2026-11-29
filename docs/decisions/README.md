@@ -1,0 +1,14 @@
+# Decision log
+| ADR | Title | Status |
+|---|---|---|
+| 0001 | Record initial decisions from the owner brief | Accepted |
+| 0002 | Adopt repository layout and single Go module | Accepted |
+| 0003 | Keep API, Monitor Engine and Agent Gateway in one process | Accepted |
+| 0004 | Use the standard library net/http router | Accepted |
+| 0005 | Use pgx v5 with goose migrations | Accepted |
+| 0006 | OpenAPI contract with Redocly lint and oapi-codegen for Go | Accepted |
+| 0007 | Authentication: JWT access + rotating refresh tokens | Accepted |
+| 0012 | Fix the Windows development toolchain | Accepted |
+| 0013 | Scope device identity to a network | Accepted |
+
+Reserved: 0007 auth mechanism, 0008 metrics retention, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.

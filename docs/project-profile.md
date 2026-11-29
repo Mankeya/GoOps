@@ -1,0 +1,109 @@
+# Project profile: GoOps
+
+Single source of truth for GoOps-specific facts. Skills are generic; this file is not.
+If a skill needs a choice that is not under "Decided", it is OPEN: propose an ADR, do not assume.
+
+## Identity
+- Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
+- Users: network/sysadmins operating one or many sites; managers reading SLA reports.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. Next: non-functional targets ADR (OPEN, overdue for v0.1), then v0.2 (ICMP and TCP monitoring).
+- Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
+
+## Decided (source: owner brief)
+| Area | Decision |
+|---|---|
+| Frontend | Flutter + Dart, one shared UI for Web, Desktop (Windows, Linux) and Android; iOS possible later |
+| Backend | Go, REST API, WebSocket for realtime, modular monolith (no microservices for now) |
+| Agents | Go, lightweight services on monitored machines, secure communication with the server |
+| Database | PostgreSQL (devices, users, metrics, events, incidents) |
+| Infrastructure | Docker, Docker Compose, GitHub Actions CI/CD |
+| Monitoring modes | Agentless (ICMP/ping, latency, packet loss, TCP ports, HTTP/HTTPS availability) and agent-based (CPU, RAM, storage, OS info, running services, extra metrics). Both coexist; agents are optional per device |
+| Topology | Central server + agents in different networks (HQ, branches, remote) |
+| Components | GoOps Client, GoOps API, GoOps Monitor Engine (scheduler + workers), GoOps Database, GoOps Agent Gateway, GoOps Agent |
+| Process topology | One binary `goops-server`: API + Monitor Engine + Agent Gateway as internal modules; split only with measured evidence (ADR 0003) |
+| Repository layout | Single root Go module `github.com/Mankeya/goops`; `cmd/`, `internal/` fixed file set, `client/`, `api/`, `db/`, `deploy/` (ADR 0002) |
+| HTTP router | stdlib `net/http` Go 1.22+ patterns (ADR 0004) |
+| DB driver and migrations | pgx v5 + pgxpool, goose SQL migrations (ADR 0005) |
+| OpenAPI tooling | `api/openapi.yaml` contract; Redocly lint + oapi-codegen for Go; Dart client hand-written until ADR 0009 (ADR 0006) |
+| Authentication | JWT access (15 min) + rotating refresh tokens in httpOnly cookies, bcrypt cost 12, bootstrap-only registration (ADR 0007) |
+| Device identity | Unique per `(network_id, host)`; `networks` table with seeded `default` network (ADR 0013) |
+| Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
+| Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
+| Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |
+
+## Planned features (from the brief; scope per version below)
+Dashboard (online/offline, availability, latency charts, history); device management (IP, hostname, type, OS, group/location, monitoring method); network and server monitoring; incident management (detection, history, duration, resolution); interactive topology (devices, relations, subnets, agents/networks); alerting (real-time, future mobile push); SLA (availability, per-device reports, per-period history); security (authn, authz, permissions, secure agent comms, admin activity log).
+
+## Roadmap (initial, refinable)
+| Version | Scope |
+|---|---|
+| v0.1 | API, database, device registration |
+| v0.2 | ICMP and TCP monitoring |
+| v0.3 | Flutter Web dashboard |
+| v0.4 | Desktop and Mobile apps |
+| v0.5 | Go agent |
+| v0.6 | Multiple networks and agents |
+| v0.7 | Topology and incidents |
+| v1.0 | Advanced authentication, SLA, complete documentation |
+
+## OPEN (do not implement before an ADR)
+| Area | Options to consider | Needed by |
+|---|---|---|
+| Flutter state management | Riverpod, Bloc, others | v0.3 |
+| Flutter router, chart library, topology rendering | go_router; fl_chart or others (check license); custom painter vs graph package | v0.3 / v0.7 |
+| Agent <-> server transport and identity | HTTPS + per-agent token vs mTLS with private CA vs gRPC (see app-security `crypto-pki.md`) | v0.5 |
+| Non-functional targets (scale, freshness, availability, RPO/RTO, retention) | derive from device/check/agent counts (project-architecture `quality-attributes.md`) | v0.1 |
+| Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
+| Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially | v0.2 |
+| Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |
+| Metrics retention, partitioning, TimescaleDB | plain Postgres partitioning (default) vs extension | v0.2 |
+| Agent service installation and update strategy | systemd/Windows service; self-update (signed) or manual | v0.5 |
+| Mobile notifications | FCM / others | after v0.7 |
+| iOS support | timing and constraints | future |
+| Project license (root LICENSE file) | MIT vs Apache-2.0 (dev-skills also undecided) | before publishing |
+
+## Glossary (one name per concept in code, API and UI)
+| Term | Meaning |
+|---|---|
+| Device | A monitored host or network equipment (server, switch, router, firewall...) |
+| Group | Logical or physical grouping of devices (site, location, role) |
+| Check | Configured measurement against a device: type (icmp/tcp/http), target, interval, timeout, thresholds |
+| Check result | One execution outcome: ok/fail/timeout/error + measurements |
+| Probe | The place a check runs from: the server engine or a remote agent |
+| Agent | GoOps Agent installed on a machine; collects host metrics and may run local probes |
+| Agent Gateway | Server component that authenticates agents and ingests their data |
+| Monitor Engine | Scheduler + workers that run checks and evaluate state |
+| Status | up / down / unknown (device status = worst of its checks) |
+| Incident | Interval during which a check/device was down, with start, end, duration, resolution |
+| Alert | Notification triggered by an incident event or rule |
+| SLA | Availability over a period, with coverage and excluded maintenance |
+| Site / Network | A monitored network location (HQ, branch) that may host an agent |
+| Topology | Graph of devices, subnets, sites and agents with typed relations |
+
+## Conventions (decided in ADR 0002; API shape from api-design skill)
+- Layout: root `go.mod` (`github.com/Mankeya/goops`); `cmd/goops-server`, `cmd/goops-agent`; `internal/{networks,devices,checks,engine,incidents,agents,auth,sla}` with fixed file set `model.go, service.go, store.go, store_pg.go, http.go, module.go`; `internal/platform/*`; `client/` (Flutter); `api/openapi.yaml`; `db/migrations/`; `deploy/` (compose, Dockerfiles); `docs/`; `.agents/skills/`.
+- API: `/api/v1` (client), `/agent/v1` (agents), `/ws`; JSON `camelCase`; UUID ids; RFC 3339 UTC times.
+- Device identity is scoped to a network/site, not to the IP alone (branches reuse private ranges). Device status is never derived from ICMP alone when other checks exist.
+- Agent import rule: `cmd/goops-agent` must not depend on database or HTTP-router packages.
+- IDs are UUIDv7 generated in the app (`internal/platform/id`); lists use keyset pagination by id with opaque cursors (`internal/platform/page`).
+- Errors: RFC 9457 problem + stable `code` + `requestId` (`internal/platform/httpserver`). Authorization: `principal.Authorize` in every service method (admin = read+write, user = read).
+- Migrations: goose single-file format (`-- +goose Up` / `-- +goose Down`, `NNNN_name.sql`), embedded via `db/migrations/embed.go`; this replaces the `.up.sql` naming noted in ADR 0005 consequences.
+- Generated code: `internal/api/gen/api.gen.go` (oapi-codegen, `go tool`), never edited by hand.
+
+## Commands (all verified green on 2026-11-29)
+| Purpose | Command |
+|---|---|
+| Format + lint + fast tests | `make check` |
+| Integration tests (needs `make up`; schema per test) | `make test-integration` |
+| Run stack (PostgreSQL 17) | `make up` / `make down` |
+| API contract lint + generated code current | `make api-check` |
+| Regenerate from contract | `make gen` |
+| Apply migrations / run server (read `.env`) | `make migrate` / `make run` |
+
+## Constraints and non-goals
+- No product code before the foundation (skills, profile, first ADRs) is accepted.
+- No auto-discovery/scanning, SNMP, Redis, Kubernetes or microservices without an ADR.
+- Never probe addresses that were not registered as devices by an authorized user.
+
+## Skills in use
+All 12 skills from `dev-skills` (lives outside this repo at `E:\dev-skills`; installed into `.agents/skills/`, re-run `install/install.sh <repo> --name GoOps --copy-claude` to update): project-architecture, api-design, app-security, software-testing, devops-delivery, technical-docs, go-backend, postgres-engineering, ux-design, ui-design, flutter-development, network-monitoring. Smoke test 2026-11-28: routes resolve on both agents (MiMo/OpenCode validated; Claude Code validated by owner).
