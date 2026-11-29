@@ -1,0 +1,29 @@
+# Documentation gate: every PR with a visible effect adds a line to CHANGELOG.md
+# under [Unreleased] (AGENTS.md "Verification and documentation").
+# Separate from ci.yml so adding/removing the skip-changelog label re-runs only this check.
+name: changelog
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    name: docs (changelog)
+    # Skipped (counts as passing) for Dependabot and for PRs labelled skip-changelog.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !contains(github.event.pull_request.labels.*.name, 'skip-changelog')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # needs the base branch to diff against
+      - name: CHANGELOG.md updated against the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}   # via env, never interpolated into the shell
+        run: make changelog-check BASE="origin/$BASE_REF"

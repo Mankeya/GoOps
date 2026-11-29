@@ -46,6 +46,13 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 - CI/CD changes: follow `docs/runbooks/ci-cd.md` (make-target parity, pinned versions, required check names).
 - Publishing (tags, releases, container images) needs explicit owner approval each time.
 
+## Verification and documentation (every change, every line)
+- Before the PR: review the whole diff line by line (`git diff main...`); remove anything not intended.
+- The PR's "How it was verified" lists the commands run and their results; "CI is green" alone is not enough.
+- Documentation ships in the same PR, so what the owner approves is already documented:
+  `CHANGELOG.md` line under [Unreleased], README/docs/runbook/ADR when behavior or workflow changes,
+  doc comments on every exported Go identifier (lint enforces), comments that explain *why*, not *what*.
+
 ## Token rules
 - Search before reading (grep / ranges). Do not open whole large files or generated code.
 - Read contracts (OpenAPI, SQL migrations) instead of inferring behavior from code.
@@ -55,6 +62,6 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 ## Definition of done
 - `make check` passes (format, lint, tests).
 - New behavior has tests; bug fixes have a regression test.
-- Contract, migration and docs updated in the same change.
+- Contract, migration, docs and `CHANGELOG.md` updated in the same change.
 - Commit messages follow Conventional Commits.
 - Work is on a branch with an open PR whose required checks are green (owner merges).

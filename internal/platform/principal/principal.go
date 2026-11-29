@@ -12,9 +12,12 @@ import (
 // Role of a user. Stored as text in the users table.
 type Role string
 
+// Known roles. Permissions per role are in the permissions matrix below.
 const (
+	// RoleAdmin may read and write every resource.
 	RoleAdmin Role = "admin"
-	RoleUser  Role = "user"
+	// RoleUser has read-only access.
+	RoleUser Role = "user"
 )
 
 // Valid reports whether r is a known role.
@@ -23,8 +26,11 @@ func (r Role) Valid() bool { return r == RoleAdmin || r == RoleUser }
 // Action is what a caller wants to do with a resource.
 type Action string
 
+// Actions checked by Authorize.
 const (
-	ActionRead  Action = "read"
+	// ActionRead covers get and list operations.
+	ActionRead Action = "read"
+	// ActionWrite covers create, update and delete operations.
 	ActionWrite Action = "write"
 )
 

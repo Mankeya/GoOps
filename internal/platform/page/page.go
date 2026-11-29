@@ -10,9 +10,12 @@ import (
 	"github.com/Mankeya/goops/internal/platform/validation"
 )
 
+// Page size limits (api-design skill: default 50, max 200, enforced server-side).
 const (
+	// DefaultLimit is used when the client sends no limit.
 	DefaultLimit = 50
-	MaxLimit     = 200
+	// MaxLimit is the largest page a client may request.
+	MaxLimit = 200
 )
 
 // Page is one page of items. NextCursor is nil on the last page.
