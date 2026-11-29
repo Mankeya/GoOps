@@ -1,0 +1,27 @@
+# Binaries and build output
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Local environment (never commit secrets)
+.env
+
+# Claude Code local skill copy (source of truth: .agents/skills, installed from dev-skills)
+.claude/skills/
+
+# Go test work dirs (WDAC on this machine blocks executables under %TEMP%)
+.gotmp/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Flutter (client/ materializes in v0.3)
+client/.dart_tool/
+client/build/
+client/.flutter-plugins*
+client/.packages
