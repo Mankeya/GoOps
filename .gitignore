@@ -11,6 +11,9 @@
 # Claude Code local skill copy (source of truth: .agents/skills, installed from dev-skills)
 .claude/skills/
 
+# Agent-to-agent delivery notes (AGENTS.md "Delivery workflow"); deleted when the PR opens
+.handoff/
+
 # Go test work dirs (WDAC on this machine blocks executables under %TEMP%)
 .gotmp/
 

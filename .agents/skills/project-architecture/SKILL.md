@@ -46,6 +46,7 @@ Run `install/install.sh <dir>` from the skills repo, then fill `docs/project-pro
 
 ## 7. Handoff (multi-agent work)
 When stopping before the task is complete, write `docs/handoff.md` using `references/handoff-template.md` (<= 25 lines). The next agent starts from it.
+When the change is finished but another agent commits it and opens the PR, write `.handoff/<topic>.md` (git-ignored) using `references/delivery-handoff-template.md`: commit plan, files, why, verification evidence, docs.
 
 ## 8. Non-functional requirements and boundaries
 Scale, availability, durability and freshness targets are numbers in the profile, not adjectives. Module boundaries are enforced by an automated test, not only by this text. Details: `references/quality-attributes.md`.
@@ -61,5 +62,5 @@ Scale, availability, durability and freshness targets are numbers in the profile
 ## References
 - `references/quality-attributes.md` - NFR table, agent->server delivery semantics, platform observability, architecture tests (read when defining scale, reliability, distributed behavior or boundaries).
 - `references/adr-template.md` - ADR format. `references/token-economy.md` - tactics and anti-patterns.
-- `references/handoff-template.md` - handoff note. `references/examples-goops.md` - worked example.
+- `references/handoff-template.md` - handoff note. `references/delivery-handoff-template.md` - finished change for the delivery agent. `references/examples-goops.md` - worked example.
 - Docs: https://adr.github.io/ - https://c4model.com/ - https://go.dev/doc/modules/layout
