@@ -57,7 +57,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
 | Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially; proposed in ADR 0015 | v0.2 |
 | Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |
-| Metrics retention, partitioning, TimescaleDB | plain Postgres partitioning (default) vs extension | v0.2 |
+| Metrics retention, partitioning, TimescaleDB | plain Postgres partitioning (default) vs extension; proposed in ADR 0008 | v0.2 |
 | Agent service installation and update strategy | systemd/Windows service; self-update (signed) or manual | v0.5 |
 | Mobile notifications | FCM / others | after v0.7 |
 | iOS support | timing and constraints | future |
