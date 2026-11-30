@@ -55,7 +55,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Agent <-> server transport and identity | HTTPS + per-agent token vs mTLS with private CA vs gRPC (see app-security `crypto-pki.md`) | v0.5 |
 | Non-functional targets (scale, freshness, availability, RPO/RTO, retention) | derive from device/check/agent counts (project-architecture `quality-attributes.md`); proposed in ADR 0014 | v0.1 |
 | Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
-| Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially | v0.2 |
+| Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially; proposed in ADR 0015 | v0.2 |
 | Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |
 | Metrics retention, partitioning, TimescaleDB | plain Postgres partitioning (default) vs extension | v0.2 |
 | Agent service installation and update strategy | systemd/Windows service; self-update (signed) or manual | v0.5 |
