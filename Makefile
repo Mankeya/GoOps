@@ -10,11 +10,13 @@ GITLEAKS_VERSION    = v8.30.1
 # Coverage floor (software-testing skill) for domain/service packages.
 COVER_FLOOR = 80
 DOMAIN_PKGS = internal/auth internal/devices internal/networks
+# Branch a PR is compared against by changelog-check.
+BASE ?= origin/main
 
 .DEFAULT_GOAL := check
 
 .PHONY: check ci fmt fmt-check vet lint tidy-check test test-integration api-check vuln secrets \
-	gen up down migrate run build clean
+	changelog-check gen up down migrate run build clean
 
 check: fmt-check vet lint test
 	@echo "check ok"
@@ -61,6 +63,12 @@ vuln:
 # Secret scan of the git history (CI checks out the full history).
 secrets:
 	@$(GOTMP) $(GO) run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --redact --no-banner .
+
+# Every PR with a visible effect records it under [Unreleased] in CHANGELOG.md.
+# Run on a branch: make changelog-check (BASE=main when origin is not fetched).
+changelog-check:
+	@git diff --name-only $(BASE)...HEAD | grep -qx CHANGELOG.md || \
+	{ echo "CHANGELOG.md not updated against $(BASE): add a line under [Unreleased] (or label the PR skip-changelog)"; exit 1; }
 
 gen:
 	@$(GOTMP) $(GO) generate ./...

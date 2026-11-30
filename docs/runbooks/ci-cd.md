@@ -17,6 +17,14 @@ Workflow: `.github/workflows/ci.yml`, on every PR and on push to `main`. Each jo
 
 `make ci` runs everything above in one go (needs `make up`).
 
+Documentation gate (`.github/workflows/changelog.yml`, PRs only):
+
+| Check (exact job name) | Make target | Reproduce locally |
+|---|---|---|
+| `docs (changelog)` | `changelog-check` | `make changelog-check BASE=main` on your branch |
+
+It fails when the PR does not touch `CHANGELOG.md`. It is skipped (and counts as passing) for Dependabot PRs and for PRs labelled `skip-changelog`; use the label only for changes with no visible effect (typo fixes, internal refactors with unchanged behavior) and say why in the PR. It lives in its own workflow so adding or removing the label re-runs only this check. Not part of `make ci`, because it needs a branch to compare.
+
 ## Branch protection on `main` (set by the owner)
 PR required; the 9 checks above required and the branch must be up to date; 1 code-owner approval (`.github/CODEOWNERS`), stale approvals dismissed, last push approved; conversations resolved; linear history; squash merge only; no force push or deletion. `GITHUB_TOKEN` is read-only by default; workflows from outside contributors need owner approval.
 

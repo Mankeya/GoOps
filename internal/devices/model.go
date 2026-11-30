@@ -15,8 +15,12 @@ import (
 	"github.com/Mankeya/goops/internal/platform/validation"
 )
 
+// Domain errors. The HTTP layer maps them to problem responses (404, 409, 400).
 var (
-	ErrNotFound     = errors.New("device not found")
+	// ErrNotFound is returned when no device has the requested id.
+	ErrNotFound = errors.New("device not found")
+	// ErrHostConflict is returned when the host is already registered in the
+	// same network (unique (network_id, host), ADR 0013).
 	ErrHostConflict = errors.New("host already registered in this network")
 	// ErrNetworkNotFound is returned when networkId references no network.
 	ErrNetworkNotFound = errors.New("network not found")

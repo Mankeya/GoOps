@@ -61,11 +61,13 @@ func Recover(next http.Handler) http.Handler {
 	})
 }
 
+// statusRecorder captures the response status for the access log.
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
 }
 
+// WriteHeader records code and forwards it to the wrapped writer.
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
