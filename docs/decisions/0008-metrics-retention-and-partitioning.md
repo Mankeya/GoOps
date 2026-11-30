@@ -1,8 +1,8 @@
 # 0008. Partition time-series tables in plain PostgreSQL and enforce retention in-process
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 v0.2 adds ICMP/TCP checks and the first high-volume table, check results. ADR 0014 (Proposed) sizes it: 3,000 checks at 60 s = 4.3 M rows/day (about 0.45 GB/day of data), up to 300 results/s at the 10 s floor; retention 14 days raw, 400 days of hourly rollups; agent metrics (v0.5) 23 M samples/day kept 7 days; `audit_events` 1 year; `refresh_tokens` deleted 7 days after expiry. Database budget: 60 GB on the reference host.

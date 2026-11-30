@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. Next: non-functional targets ADR (OPEN, overdue for v0.1), then v0.2 (ICMP and TCP monitoring).
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -27,6 +27,9 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | OpenAPI tooling | `api/openapi.yaml` contract; Redocly lint + oapi-codegen for Go; Dart client hand-written until ADR 0009 (ADR 0006) |
 | Authentication | JWT access (15 min) + rotating refresh tokens in httpOnly cookies, bcrypt cost 12, bootstrap-only registration (ADR 0007) |
 | Device identity | Unique per `(network_id, host)`; `networks` table with seeded `default` network (ADR 0013) |
+| Non-functional targets | v1.0 on a reference host (4 vCPU, 8 GB, 100 GB SSD): 1,000 devices / 3,000 checks, 50 results/s sustained (300/s limit), API p95 <= 200 ms, freshness <= 5 s, 99.5 %/month, RPO 24 h / RTO 4 h, DB <= 60 GB; retention per table (ADR 0014) |
+| Time-series storage | Native PostgreSQL range partitioning (daily raw results, monthly hourly rollups), no extension; partitions, rollups and retention run by an in-process maintenance task (`internal/platform/maintenance`) (ADR 0008) |
+| Platform metrics | Prometheus text format at `/metrics` via `client_golang`, separate local listener `GOOPS_METRICS_ADDR` (default `127.0.0.1:8081`), bounded-cardinality labels only; no tracing (ADR 0015) |
 | Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
 | Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
 | Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |
@@ -53,11 +56,8 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Flutter state management | Riverpod, Bloc, others | v0.3 |
 | Flutter router, chart library, topology rendering | go_router; fl_chart or others (check license); custom painter vs graph package | v0.3 / v0.7 |
 | Agent <-> server transport and identity | HTTPS + per-agent token vs mTLS with private CA vs gRPC (see app-security `crypto-pki.md`) | v0.5 |
-| Non-functional targets (scale, freshness, availability, RPO/RTO, retention) | derive from device/check/agent counts (project-architecture `quality-attributes.md`); proposed in ADR 0014 | v0.1 |
 | Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
-| Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially; proposed in ADR 0015 | v0.2 |
 | Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |
-| Metrics retention, partitioning, TimescaleDB | plain Postgres partitioning (default) vs extension; proposed in ADR 0008 | v0.2 |
 | Agent service installation and update strategy | systemd/Windows service; self-update (signed) or manual | v0.5 |
 | Mobile notifications | FCM / others | after v0.7 |
 | iOS support | timing and constraints | future |
