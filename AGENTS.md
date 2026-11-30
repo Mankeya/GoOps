@@ -41,6 +41,9 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 2. Commit with Conventional Commits; run `make check` (plus `make test-integration` for store/SQL changes).
 3. Push the branch, open a PR with the template, then watch CI until all required checks are green.
 4. Stop there: the owner reviews, approves and squash-merges. Report the PR link and check status.
+- Split roles: an agent that implements without committing leaves `.handoff/<topic>.md` (git-ignored;
+  template `project-architecture/references/delivery-handoff-template.md`). The delivery agent checks
+  `git status` against it, re-runs the verification, commits and opens the PR from it, then deletes it.
 - Never push to `main`, force-push shared branches, merge PRs, or use `--admin`/bypass.
 - Never change branch protection, repository settings, secrets or required checks; propose it to the owner.
 - CI/CD changes: follow `docs/runbooks/ci-cd.md` (make-target parity, pinned versions, required check names).

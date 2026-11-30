@@ -35,6 +35,7 @@ Windows contributors use WSL or Git Bash; do not rely on GNU-only tricks beyond 
 ## 5. Git workflow
 - Trunk-based: short-lived branches `type/short-description` (`feat/device-crud`, `fix/ping-timeout`), squash-merge into `main`, `main` protected and green.
 - **Conventional Commits**: `type(scope): summary` with types `feat fix docs refactor test build ci perf chore`; scope = module or component; imperative, <= 72 chars; `!` or `BREAKING CHANGE:` footer for breaking changes. Atomic commits.
+- Delivering another agent's uncommitted work: start from its `.handoff/<topic>.md` (format and steps in `project-architecture/references/delivery-handoff-template.md`); re-verify before committing.
 - PR template checklist: contract/migration updated, tests added, docs updated, security gate run if applicable, screenshots for UI. Details: `references/git-conventions.md`.
 - Versioning: SemVer tags `vX.Y.Z` (pre-1.0: minor may break). Changelog in Keep a Changelog format, generated from commit history and curated.
 - Agent/server compatibility: version exposed in handshake; server supports N-1 agents; policy written in the profile.
