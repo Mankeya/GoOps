@@ -3,6 +3,8 @@
 Used when one agent implements a change without committing and another agent (the delivery
 agent) commits it and opens the PR. Unlike `docs/handoff.md` (unfinished work), this note
 describes a finished change set. It is the PR body draft plus the commit plan.
+Only one note may be open at a time: the implementing agent starts the next change after the previous PR
+is merged, from an up-to-date `main`, so shared files (`CHANGELOG.md`, indexes, `main.go`) never conflict.
 
 ```markdown
 # Handoff: <topic> - YYYY-MM-DD
