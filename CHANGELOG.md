@@ -7,6 +7,7 @@ Every PR with a visible effect (API, schema, behavior, configuration, CI, docs t
 ## [Unreleased]
 
 ### Added
+- ADR 0014 (Proposed): non-functional targets for v0.2 to v1.0 (scale, ingest, latency, freshness, availability, RPO/RTO, storage) and a retention rule for every append-only table.
 - Delivery handoff between agents: an agent that implements without committing leaves `.handoff/<topic>.md` (git-ignored) with the commit plan, verification evidence and PR body; the delivery agent re-verifies, opens the PR from it and deletes it (`AGENTS.md`, `project-architecture` and `devops-delivery` skills).
 - Verification and documentation rules for every change: `AGENTS.md` section, PR template with a mandatory "How it was verified" section, doc comments required on every exported identifier (revive `exported`, `package-comments`), this changelog and the `docs (changelog)` CI job.
 - Delivery workflow for agents on the protected `main` and the CI/CD runbook `docs/runbooks/ci-cd.md` (#6).

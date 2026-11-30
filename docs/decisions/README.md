@@ -10,5 +10,6 @@
 | 0007 | Authentication: JWT access + rotating refresh tokens | Accepted |
 | 0012 | Fix the Windows development toolchain | Accepted |
 | 0013 | Scope device identity to a network | Accepted |
+| 0014 | Set non-functional targets for v0.2 to v1.0 | Proposed |
 
 Reserved: 0007 auth mechanism, 0008 metrics retention, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.
