@@ -53,7 +53,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Flutter state management | Riverpod, Bloc, others | v0.3 |
 | Flutter router, chart library, topology rendering | go_router; fl_chart or others (check license); custom painter vs graph package | v0.3 / v0.7 |
 | Agent <-> server transport and identity | HTTPS + per-agent token vs mTLS with private CA vs gRPC (see app-security `crypto-pki.md`) | v0.5 |
-| Non-functional targets (scale, freshness, availability, RPO/RTO, retention) | derive from device/check/agent counts (project-architecture `quality-attributes.md`) | v0.1 |
+| Non-functional targets (scale, freshness, availability, RPO/RTO, retention) | derive from device/check/agent counts (project-architecture `quality-attributes.md`); proposed in ADR 0014 | v0.1 |
 | Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
 | Platform metrics format and observability scope | Prometheus-style `/metrics` vs internal tables; no tracing initially | v0.2 |
 | Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |

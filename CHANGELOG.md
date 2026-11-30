@@ -7,6 +7,7 @@ Every PR with a visible effect (API, schema, behavior, configuration, CI, docs t
 ## [Unreleased]
 
 ### Added
+- ADR 0014 (Proposed): non-functional targets for v0.2 to v1.0 (scale, ingest, latency, freshness, availability, RPO/RTO, storage) and a retention rule for every append-only table.
 - Verification and documentation rules for every change: `AGENTS.md` section, PR template with a mandatory "How it was verified" section, doc comments required on every exported identifier (revive `exported`, `package-comments`), this changelog and the `docs (changelog)` CI job.
 - Delivery workflow for agents on the protected `main` and the CI/CD runbook `docs/runbooks/ci-cd.md` (#6).
 - `CODEOWNERS` (owner review on every PR) and `SECURITY.md` with private vulnerability reporting (#5).
