@@ -1,8 +1,8 @@
 # 0014. Set non-functional targets for v0.2 to v1.0
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 The profile lists non-functional targets (scale, freshness, availability, RPO/RTO, retention) as OPEN and needed by v0.1; v0.1 shipped without them. v0.2 (ICMP/TCP checks) creates the first high-volume table, so ADR 0008 (metrics retention and partitioning) and the platform metrics format need numbers to size against. Today nothing bounds growth: `audit_events` and `refresh_tokens` (refresh TTL 7 days, `internal/auth/service.go`) only grow, and the postgres-engineering skill requires a retention rule for every append-only table.

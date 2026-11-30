@@ -1,8 +1,8 @@
 # 0015. Expose platform metrics in Prometheus format on a separate local listener
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 The profile lists "Platform metrics format and observability scope" as OPEN, needed by v0.2. GoOps must observe itself, not only the devices it monitors:

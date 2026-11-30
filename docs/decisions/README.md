@@ -8,10 +8,10 @@
 | 0005 | Use pgx v5 with goose migrations | Accepted |
 | 0006 | OpenAPI contract with Redocly lint and oapi-codegen for Go | Accepted |
 | 0007 | Authentication: JWT access + rotating refresh tokens | Accepted |
-| 0008 | Partition time-series tables in plain PostgreSQL and enforce retention in-process | Proposed |
+| 0008 | Partition time-series tables in plain PostgreSQL and enforce retention in-process | Accepted |
 | 0012 | Fix the Windows development toolchain | Accepted |
 | 0013 | Scope device identity to a network | Accepted |
-| 0014 | Set non-functional targets for v0.2 to v1.0 | Proposed |
-| 0015 | Expose platform metrics in Prometheus format on a separate local listener | Proposed |
+| 0014 | Set non-functional targets for v0.2 to v1.0 | Accepted |
+| 0015 | Expose platform metrics in Prometheus format on a separate local listener | Accepted |
 
 Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.

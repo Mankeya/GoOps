@@ -44,6 +44,8 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 - Split roles: an agent that implements without committing leaves `.handoff/<topic>.md` (git-ignored;
   template `project-architecture/references/delivery-handoff-template.md`). The delivery agent checks
   `git status` against it, re-runs the verification, commits and opens the PR from it, then deletes it.
+- One handoff/PR in flight at a time: start the next change only after the previous PR is merged, from an
+  up-to-date `main` (parallel PRs all insert into `CHANGELOG.md` and shared files, and conflict).
 - Never push to `main`, force-push shared branches, merge PRs, or use `--admin`/bypass.
 - Never change branch protection, repository settings, secrets or required checks; propose it to the owner.
 - CI/CD changes: follow `docs/runbooks/ci-cd.md` (make-target parity, pinned versions, required check names).
