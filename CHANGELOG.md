@@ -23,6 +23,7 @@ Every PR with a visible effect (API, schema, behavior, configuration, CI, docs t
 - PostgreSQL migrations (goose, embedded in the binary) and `goops-server migrate`; health probes `/healthz` and `/readyz`; graceful shutdown.
 
 ### Changed
+- Agents push and open PRs as the `Mankeya-bot` delivery identity (classic PAT in the `gh` keyring) so the owner can review and approve without an admin bypass; pre-flight check in `AGENTS.md` and a runbook section in `docs/runbooks/ci-cd.md`.
 - ADRs 0008 (time-series partitioning and retention), 0014 (non-functional targets) and 0015 (platform metrics) accepted; the profile records them under Decided and closes the three OPEN items. Agents keep one handoff/PR in flight at a time to avoid merge conflicts.
 - `actions/checkout`, `actions/setup-go`, `actions/setup-node` and `actions/upload-artifact` bumped to v7 (#1-#4).
 

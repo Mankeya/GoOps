@@ -41,6 +41,8 @@ New screen = ux-design -> ui-design -> flutter-development. Every code change al
 2. Commit with Conventional Commits; run `make check` (plus `make test-integration` for store/SQL changes).
 3. Push the branch, open a PR with the template, then watch CI until all required checks are green.
 4. Stop there: the owner reviews, approves and squash-merges. Report the PR link and check status.
+- Push and open PRs as the delivery bot: pre-flight `gh api user --jq .login` must print
+  `Mankeya-bot` (`gh auth switch -u Mankeya-bot` if not); the owner cannot approve his own PR.
 - Split roles: an agent that implements without committing leaves `.handoff/<topic>.md` (git-ignored;
   template `project-architecture/references/delivery-handoff-template.md`). The delivery agent checks
   `git status` against it, re-runs the verification, commits and opens the PR from it, then deletes it.

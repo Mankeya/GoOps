@@ -28,6 +28,14 @@ It fails when the PR does not touch `CHANGELOG.md`. It is skipped (and counts as
 ## Branch protection on `main` (set by the owner)
 PR required; the 9 checks above required and the branch must be up to date; 1 code-owner approval (`.github/CODEOWNERS`), stale approvals dismissed, last push approved; conversations resolved; linear history; squash merge only; no force push or deletion. `GITHUB_TOKEN` is read-only by default; workflows from outside contributors need owner approval.
 
+## Agent bot identity (push and PRs)
+GitHub never lets a user approve their own PR, and protection also requires the last pusher to differ from the approver. A PR opened as @Mankeya therefore stays `REVIEW_REQUIRED` forever and forces an admin bypass. All agent pushes and PRs use the bot account **`Mankeya-bot`** (Push role on the repo); @Mankeya stays the only code owner and approver.
+
+- **Pre-flight:** before every push or `gh pr create`, `gh api user --jq .login` must print `Mankeya-bot` (if not: `gh auth switch -u Mankeya-bot`). This machine keeps the bot active by default; `gh auth switch -u Mankeya` is only for admin-only API reads (e.g. branch protection), and switch back afterwards.
+- **Token:** classic PAT of the bot account in the `gh` keyring (system credential store) with `repo`, `workflow`, `read:org`, `gist`. Fine-grained PATs cannot act on a repository where the account is an outside collaborator, so classic is required. Never store it in `.env`, a commit, a log or the chat.
+- **Rotation (90 days):** a `403` on push or `gh` means the PAT expired. Create a new classic PAT on the bot account (same scopes, 90-day expiry), then `gh auth login --hostname github.com --with-token` (paste it, Ctrl+Z Enter) and `gh auth switch -u Mankeya-bot`. Record the new expiry date here.
+- **Pitfalls:** a PR's author cannot be changed — if a PR went out as @Mankeya, close it and re-open it as the bot. If @Mankeya pushes to a PR branch himself, his own approval stops counting (`require_last_push_approval`): the bot must do the final push before he approves.
+
 ## Changing the pipeline
 - **Job names are part of branch protection.** Renaming, removing, or splitting a required job leaves `main` waiting for a check that never reports. In the PR, list the new exact names and ask the owner to update the required checks before merging.
 - **Adding a job** is safe; it becomes required only when the owner adds it to protection.
