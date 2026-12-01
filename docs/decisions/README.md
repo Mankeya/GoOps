@@ -13,5 +13,6 @@
 | 0013 | Scope device identity to a network | Accepted |
 | 0014 | Set non-functional targets for v0.2 to v1.0 | Accepted |
 | 0015 | Expose platform metrics in Prometheus format on a separate local listener | Accepted |
+| 0016 | Run ICMP checks with pro-bing in unprivileged mode | Proposed |
 
 Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.
