@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -30,6 +30,10 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Non-functional targets | v1.0 on a reference host (4 vCPU, 8 GB, 100 GB SSD): 1,000 devices / 3,000 checks, 50 results/s sustained (300/s limit), API p95 <= 200 ms, freshness <= 5 s, 99.5 %/month, RPO 24 h / RTO 4 h, DB <= 60 GB; retention per table (ADR 0014) |
 | Time-series storage | Native PostgreSQL range partitioning (daily raw results, monthly hourly rollups), no extension; partitions, rollups and retention run by an in-process maintenance task (`internal/platform/maintenance`) (ADR 0008) |
 | Platform metrics | Prometheus text format at `/metrics` via `client_golang`, separate local listener `GOOPS_METRICS_ADDR` (default `127.0.0.1:8081`), bounded-cardinality labels only; no tracing (ADR 0015) |
+| ICMP probe | `github.com/prometheus-community/pro-bing` behind a `Prober` interface; unprivileged on Linux/macOS (no `NET_RAW`, `ping_group_range`), privileged only on Windows dev; per-run privilege errors are `error`/`icmp_unavailable` (ADR 0016) |
+| Checks and state | Checks per device (icmp/tcp), device interval/timeout are defaults for new checks; confirmed up/down (fail 3 / recover 2), `error` never means down, flapping, `check_transitions` + `device_transitions` for SLA; outbound policy on the resolved IP (link-local, metadata, mapped/NAT64 denied; loopback only in development) (ADR 0017) |
+| Monitor Engine runtime | One active engine (advisory lock + fencing epoch), in-memory evaluator, batched writes (1 s / 500 results, bounded buffer), 256 workers default, engine downtime as one `engine_gaps` row (ADR 0018) |
+| Probe health guards | Serve-stale DNS up to 24 h; DNS/ICMP circuit breakers (canaries + ICMP-vs-TCP evidence) hold state 5 min, then `unknown`, never down; firewall rules in the deploy runbook (ADR 0019) |
 | Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
 | Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
 | Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |

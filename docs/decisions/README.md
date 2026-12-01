@@ -13,9 +13,9 @@
 | 0013 | Scope device identity to a network | Accepted |
 | 0014 | Set non-functional targets for v0.2 to v1.0 | Accepted |
 | 0015 | Expose platform metrics in Prometheus format on a separate local listener | Accepted |
-| 0016 | Run ICMP checks with pro-bing in unprivileged mode | Proposed |
-| 0017 | Model checks per device with confirmed up/down state | Proposed |
-| 0018 | Run one active Monitor Engine with in-memory state and batched writes | Proposed |
-| 0019 | Guard check state against failures of the probe itself | Proposed |
+| 0016 | Run ICMP checks with pro-bing in unprivileged mode | Accepted |
+| 0017 | Model checks per device with confirmed up/down state | Accepted |
+| 0018 | Run one active Monitor Engine with in-memory state and batched writes | Accepted |
+| 0019 | Guard check state against failures of the probe itself | Accepted |
 
 Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.

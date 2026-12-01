@@ -1,8 +1,8 @@
 # 0016. Run ICMP checks with pro-bing in unprivileged mode
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30 (revised 2026-12-01 after a security and performance review)
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 v0.2 adds ICMP checks from the server probe. Go's standard library has no ping, and the profile requires a decision on which library to use (network-monitoring `references/probes.md` names `golang.org/x/net/icmp` and `pro-bing` as candidates). The constraints are:
