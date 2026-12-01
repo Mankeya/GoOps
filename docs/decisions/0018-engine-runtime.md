@@ -1,8 +1,8 @@
 # 0018. Run one active Monitor Engine with in-memory state and batched writes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 ADR 0017 defines what a check result means; this ADR decides how the engine produces and stores results, which the state model depends on for correctness under load.

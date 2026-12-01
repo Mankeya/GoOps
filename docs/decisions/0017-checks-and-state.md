@@ -1,8 +1,8 @@
 # 0017. Model checks per device with confirmed up/down state
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30 (revised 2026-12-01 after a security and performance review)
-- Deciders: project owner (pending), agent Claude Code
+- Deciders: project owner, agent Claude Code
 
 ## Context
 v0.2 introduces checks (ICMP and TCP) and must define when a check, and therefore a device, counts as down. Most monitoring bugs are wrong definitions of "down" (network-monitoring skill).

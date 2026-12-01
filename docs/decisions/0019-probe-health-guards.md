@@ -1,8 +1,8 @@
 # 0019. Guard check state against failures of the probe itself
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
-- Deciders: project owner (decided the values below on 2026-12-01), agent Claude Code
+- Deciders: project owner (also decided the values below on 2026-12-01), agent Claude Code
 
 ## Context
 ADRs 0016 and 0017 keep single probe-side errors from marking a target down, but two whole-probe failures still give wrong answers at scale:
