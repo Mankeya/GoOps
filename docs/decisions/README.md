@@ -15,5 +15,7 @@
 | 0015 | Expose platform metrics in Prometheus format on a separate local listener | Accepted |
 | 0016 | Run ICMP checks with pro-bing in unprivileged mode | Proposed |
 | 0017 | Model checks per device with confirmed up/down state | Proposed |
+| 0018 | Run one active Monitor Engine with in-memory state and batched writes | Proposed |
+| 0019 | Guard check state against failures of the probe itself | Proposed |
 
 Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.

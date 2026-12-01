@@ -1,7 +1,7 @@
 # 0016. Run ICMP checks with pro-bing in unprivileged mode
 
 - Status: Proposed
-- Date: 2026-11-30
+- Date: 2026-11-30 (revised 2026-12-01 after a security and performance review)
 - Deciders: project owner (pending), agent Claude Code
 
 ## Context
@@ -25,8 +25,8 @@ Measured on 2026-11-30:
 
 ## Options
 1. **`pro-bing`** (prometheus-community, MIT):
-   - pros: unprivileged UDP mode on Linux/macOS and a privileged switch for Windows; echo id/sequence matching; per-run count, interval and timeout; IPv4 and IPv6; maintained; small dependency set.
-   - cons: one more direct dependency; it opens a socket per run (acceptable at 300 runs/s, revisit above).
+   - pros: unprivileged UDP mode on Linux/macOS and a privileged switch for Windows; echo id/sequence matching plus a per-run tracker in the payload; per-run count, interval and timeout; IPv4 and IPv6; maintained; small dependency set.
+   - cons: one more direct dependency; it opens one socket per run (bounded by the worker pool, see Decision).
 2. **`golang.org/x/net/icmp` directly**:
    - pros: lowest level, full control, one shared socket possible.
    - cons: we own echo matching, sequence wrap, timeouts, IPv6 and per-OS socket differences (a few hundred lines of subtle code).
@@ -36,20 +36,20 @@ Measured on 2026-11-30:
 
 ## Decision
 Option 1, behind a small `Prober` interface in `internal/engine/probe` so the library can be swapped in one place.
-- **Mode.** Unprivileged on Linux and macOS (`SetPrivileged(false)`), privileged on Windows, where pro-bing requires it. Containers run with `cap_drop: [ALL]` and no `NET_RAW`; they rely on the runtime's `ping_group_range` (Docker default above). Hosts outside Docker must allow the service group in `net.ipv4.ping_group_range`, documented in the deploy runbook.
-- **Self-test.** At startup, and every 10 minutes, the probe pings `127.0.0.1` (and `::1` when IPv6 is available). While the test fails, ICMP checks record outcome `error` with reason `icmp_unavailable`. Device and check state do not change (ADR 0017 rules), `/readyz` stays ready, and a metric plus a log line report it.
-- **Per run.** 3 echoes by default (per-check 1..10), 200 ms apart, the whole run bounded by the check timeout.
+- **Mode is fixed by OS, not by config.** Unprivileged on Linux and macOS (`SetPrivileged(false)`), privileged on Windows (dev machine only, ADR 0012). No setting can turn on privileged mode on Linux. Containers run with `cap_drop: [ALL]`, no `NET_RAW`, and rely on the runtime's `ping_group_range` (Docker default above). Hosts outside Docker must allow the service group in `net.ipv4.ping_group_range` (deploy runbook).
+- **Target address.** The probe never passes a hostname to pro-bing. The engine resolves the device host once per run, applies the outbound policy (ADR 0017) to the resolved address and hands pro-bing that IP literal, so DNS cannot change the target between check and use (rebinding).
+- **Per run.** 3 echoes by default (per-check 1..10), 200 ms apart; the whole run, DNS included, is bounded by the check timeout. The API rejects `(echoes - 1) x 200 ms >= timeout` (422 `validation`), so the last echo always gets time to answer.
   - Measured: loss %, min/avg/max RTT and jitter (mean absolute difference between consecutive RTTs, computed by us).
-  - Outcome: `ok` when at least one echo returns, `fail` when all are lost.
-  - The hostname is resolved each run and the resolved IP is stored with the result. A DNS failure is `fail` with reason `dns`.
-- **Target.** Only the registered device host, after the outbound policy in ADR 0017; no ICMP to anything else.
+  - Outcome: `ok` when at least one echo returns, `fail` with reason `no_reply` when all are lost.
+- **Privilege errors are classified per run.** A socket that cannot be opened (permission denied, operation not permitted, protocol not configured) is `error` with reason `icmp_unavailable` on that run, not `fail`. It therefore never moves a check to down (ADR 0017).
+- **Self-test** at startup and every 10 minutes pings `127.0.0.1` (and `::1` when IPv6 is available). It does not gate results (classification above does); it drives a gauge `goops_probe_icmp_available`, a log line on each change and the probe status. `/readyz` stays ready while ICMP is unavailable.
+- **Concurrency.** Open ICMP sockets are bounded by the engine worker pool (ADR 0018), not by the check count; at the design limit this is at most the pool size, far below the default file-descriptor limit.
+- **Trust.** ICMP replies are not authenticated. The kernel filters replies per datagram socket and pro-bing matches the payload tracker, which defeats off-path spoofing; an on-path attacker can still fake replies. This is accepted for reachability monitoring and documented in the threat model.
 
 ## Consequences
-- New direct dependency `github.com/prometheus-community/pro-bing`, added in the v0.2 probe PR. At that point `golang.org/x/net` goes to its latest release (govulncheck lists 8 non-reachable advisories against older required versions).
-- Tests: the outcome/statistics mapping is unit-tested through the `Prober` interface with a fake. A real ICMP integration test runs against `127.0.0.1` in CI and skips with an explicit message when the self-test reports `icmp_unavailable`.
-- **Verified (table above).**
-  - Unprivileged mode works for a non-root container with no capabilities. Privileged mode is wrong there, so production must never use it on Linux.
-  - Windows works in privileged mode without elevation.
-  - With ICMP disabled, the failure comes back as a clean error at socket creation, which is exactly what the self-test needs to detect to report `icmp_unavailable`.
-  - Sub-millisecond loopback RTTs on Windows are not meaningful; latency tests must not assert exact values.
+- New direct dependency `github.com/prometheus-community/pro-bing` (exact version pinned), added in the v0.2 probe PR. At that point `golang.org/x/net` goes to its latest release (govulncheck lists 8 non-reachable advisories against older required versions).
+- Tests: the outcome/statistics/error mapping is unit-tested through the `Prober` interface with a fake (including every privilege error string above). A real ICMP integration test runs against `127.0.0.1` in CI and skips with an explicit message when the self-test reports `icmp_unavailable`.
+- **Verified (table above).** Unprivileged mode works for a non-root container with no capabilities; privileged mode is wrong there. Windows works in privileged mode without elevation. With ICMP disabled the failure is a clean socket error, which the per-run classification turns into `icmp_unavailable`. Sub-millisecond loopback RTTs on Windows are not meaningful; latency tests must not assert exact values.
+- An egress firewall that drops all ICMP leaves the loopback self-test green while every ICMP check fails. ADR 0019 handles it with an `icmp` circuit breaker (canary addresses and ICMP-vs-TCP evidence) that ends as `unknown`, never down.
+- `docs/security/threat-model.md` gains the "server -> monitored target" boundary in the probe PR.
 - Revisit trigger: sustained ICMP load above 300 runs/s (move to a shared socket via `x/net/icmp`), or pro-bing unmaintained or unpatched for a security advisory.
