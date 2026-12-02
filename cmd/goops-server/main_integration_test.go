@@ -110,6 +110,23 @@ func TestServer_EndToEnd(t *testing.T) {
 	net := admin.expect("POST", "/api/v1/networks", `{"name":"branch-poa"}`, 201)
 	admin.expect("GET", "/api/v1/networks/"+net["id"].(string), "", 200)
 
+	// Checks (ADR 0017): defaults come from the device, one icmp per device,
+	// a metadata address is refused by the outbound policy.
+	chk := admin.expect("POST", devicePath+"/checks", `{"type":"icmp"}`, 201)
+	checkPath := "/api/v1/checks/" + chk["id"].(string)
+	if chk["intervalSeconds"] != float64(60) || chk["state"].(map[string]any)["status"] != "unknown" {
+		t.Fatalf("new check = %v", chk)
+	}
+	admin.expect("POST", devicePath+"/checks", `{"type":"icmp"}`, 409)
+	admin.expect("POST", devicePath+"/checks", `{"type":"tcp","port":443,"intervalSeconds":30}`, 201)
+	if list := admin.expect("GET", devicePath+"/checks", "", 200); len(list["items"].([]any)) != 2 {
+		t.Fatalf("check list = %v", list)
+	}
+	admin.expect("PATCH", checkPath, `{"failThreshold":5}`, 200)
+	meta := admin.expect("POST", "/api/v1/devices",
+		`{"networkId":"`+defaultNetwork+`","name":"metadata","host":"169.254.169.254","type":"other","method":"agentless"}`, 201)
+	admin.expect("POST", "/api/v1/devices/"+meta["id"].(string)+"/checks", `{"type":"icmp"}`, 422)
+
 	// A read-only user (created out of band; user management is a later feature).
 	hash, _ := bcrypt.GenerateFromPassword([]byte(adminPassword), bcrypt.MinCost)
 	if _, err := pool.Exec(context.Background(),
@@ -134,6 +151,11 @@ func TestServer_EndToEnd(t *testing.T) {
 		{"POST", "/api/v1/devices", `{"networkId":"` + defaultNetwork + `","name":"x","host":"10.0.0.99","type":"server","method":"agent"}`, true},
 		{"GET", devicePath, "", false},
 		{"PATCH", devicePath, `{"name":"y"}`, true},
+		{"GET", devicePath + "/checks", "", false},
+		{"POST", devicePath + "/checks", `{"type":"tcp","port":22}`, true},
+		{"GET", checkPath, "", false},
+		{"PATCH", checkPath, `{"enabled":false}`, true},
+		{"DELETE", checkPath, "", true},
 		{"DELETE", devicePath, "", true},
 	}
 	for _, o := range ops {
@@ -156,6 +178,7 @@ func TestServer_EndToEnd(t *testing.T) {
 	admin2 := newClient(t, srv.URL)
 	admin2.expect("POST", "/api/v1/auth/login", creds, 200)
 	admin2.expect("DELETE", devicePath, "", 204)
+	admin2.expect("GET", checkPath, "", 404) // checks are deleted with their device
 	admin2.expect("POST", "/api/v1/auth/logout", "", 204)
 	admin2.expect("POST", "/api/v1/auth/refresh", "", 401)
 }

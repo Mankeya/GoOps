@@ -9,7 +9,7 @@ GOVULNCHECK_VERSION = v1.10.0
 GITLEAKS_VERSION    = v8.30.1
 # Coverage floor (software-testing skill) for domain/service packages.
 COVER_FLOOR = 80
-DOMAIN_PKGS = internal/auth internal/devices internal/networks
+DOMAIN_PKGS = internal/auth internal/checks internal/devices internal/networks
 # Branch a PR is compared against by changelog-check.
 BASE ?= origin/main
 

@@ -1,0 +1,151 @@
+package checks
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/Mankeya/goops/internal/api/gen"
+	"github.com/Mankeya/goops/internal/platform/httpserver"
+	"github.com/Mankeya/goops/internal/platform/page"
+	"github.com/Mankeya/goops/internal/platform/validation"
+)
+
+// Handler implements the checks operations of gen.ServerInterface.
+type Handler struct {
+	svc *Service
+}
+
+// NewHandler returns the HTTP adapter for svc.
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// ListDeviceChecks handles GET /api/v1/devices/{deviceId}/checks.
+func (h *Handler) ListDeviceChecks(w http.ResponseWriter, r *http.Request, deviceID gen.DeviceId, params gen.ListDeviceChecksParams) {
+	req, err := page.Parse(params.Limit, params.Cursor)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := h.svc.ListByDevice(r.Context(), deviceID, req)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := gen.CheckList{Items: make([]gen.Check, len(p.Items)), NextCursor: p.NextCursor}
+	for i, c := range p.Items {
+		out.Items[i] = toAPI(c)
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// CreateDeviceCheck handles POST /api/v1/devices/{deviceId}/checks.
+func (h *Handler) CreateDeviceCheck(w http.ResponseWriter, r *http.Request, deviceID gen.DeviceId) {
+	var body gen.CheckCreate
+	if err := httpserver.DecodeJSON(w, r, &body); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	c, err := h.svc.Create(r.Context(), deviceID, CreateInput{
+		Type: string(body.Type), Port: body.Port, Echoes: body.Echoes,
+		IntervalSeconds: body.IntervalSeconds, TimeoutSeconds: body.TimeoutSeconds,
+		FailThreshold: body.FailThreshold, RecoverThreshold: body.RecoverThreshold, Enabled: body.Enabled,
+	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/api/v1/checks/"+c.ID.String())
+	httpserver.WriteJSON(w, http.StatusCreated, toAPI(c))
+}
+
+// GetCheck handles GET /api/v1/checks/{checkId}.
+func (h *Handler) GetCheck(w http.ResponseWriter, r *http.Request, checkID gen.CheckId) {
+	c, err := h.svc.Get(r.Context(), checkID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toAPI(c))
+}
+
+// UpdateCheck handles PATCH /api/v1/checks/{checkId}.
+func (h *Handler) UpdateCheck(w http.ResponseWriter, r *http.Request, checkID gen.CheckId) {
+	var body gen.CheckUpdate
+	if err := httpserver.DecodeJSON(w, r, &body); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	in := UpdateInput{
+		Port: body.Port, Echoes: body.Echoes, IntervalSeconds: body.IntervalSeconds, TimeoutSeconds: body.TimeoutSeconds,
+		FailThreshold: body.FailThreshold, RecoverThreshold: body.RecoverThreshold, Enabled: body.Enabled,
+	}
+	if in == (UpdateInput{}) {
+		writeError(w, r, validation.Errors{{Field: "body", Code: "body.empty", Message: "at least one field must be provided"}})
+		return
+	}
+	c, err := h.svc.Update(r.Context(), checkID, in)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, toAPI(c))
+}
+
+// DeleteCheck handles DELETE /api/v1/checks/{checkId}.
+func (h *Handler) DeleteCheck(w http.ResponseWriter, r *http.Request, checkID gen.CheckId) {
+	if err := h.svc.Delete(r.Context(), checkID); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func toAPI(c Check) gen.Check {
+	out := gen.Check{
+		Id: c.ID, DeviceId: c.DeviceID, Type: gen.CheckType(c.Type),
+		IntervalSeconds: c.IntervalSeconds, TimeoutSeconds: c.TimeoutSeconds,
+		FailThreshold: c.FailThreshold, RecoverThreshold: c.RecoverThreshold, Enabled: c.Enabled,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		State: gen.CheckState{
+			Status: gen.CheckStatus(c.State.Status), Since: c.State.Since, LastResultAt: c.State.LastResultAt,
+			LatencyMs: c.State.LatencyMs, Flapping: c.State.Flapping,
+		},
+	}
+	if c.Port != 0 {
+		out.Port = &c.Port
+	}
+	if c.Echoes != 0 {
+		out.Echoes = &c.Echoes
+	}
+	if c.State.Reason != nil {
+		reason := gen.CheckReason(*c.State.Reason)
+		out.State.Reason = &reason
+	}
+	if c.State.LastOutcome != nil {
+		outcome := gen.CheckOutcome(*c.State.LastOutcome)
+		out.State.LastOutcome = &outcome
+	}
+	return out
+}
+
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		httpserver.WriteProblem(w, r, http.StatusNotFound, "check.not_found", "The check does not exist.", nil)
+	case errors.Is(err, ErrDeviceNotFound):
+		httpserver.WriteProblem(w, r, http.StatusNotFound, "device.not_found", "The device does not exist.", nil)
+	case errors.Is(err, ErrDuplicate):
+		httpserver.WriteProblem(w, r, http.StatusConflict, "check.duplicate",
+			"The device already has a check with this type and port.", nil)
+	case errors.Is(err, ErrDeviceLimit):
+		httpserver.WriteProblem(w, r, http.StatusUnprocessableEntity, "check.device_limit",
+			"The device already has the maximum of 20 checks.", nil)
+	case errors.Is(err, ErrCapacityExceeded):
+		httpserver.WriteProblem(w, r, http.StatusUnprocessableEntity, "check.capacity_exceeded",
+			"Enabled checks would plan more than 300 results per second; raise intervals or disable checks.", nil)
+	case errors.Is(err, ErrTargetDenied):
+		httpserver.WriteProblem(w, r, http.StatusUnprocessableEntity, "check.target_denied",
+			"The device address is not allowed as a probe target (link-local, metadata, multicast or loopback).", nil)
+	default:
+		httpserver.WriteError(w, r, err)
+	}
+}

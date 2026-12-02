@@ -21,6 +21,7 @@ tags:
   - name: auth
   - name: networks
   - name: devices
+  - name: checks
 paths:
   /healthz:
     get:
@@ -369,6 +370,144 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+  /api/v1/devices/{deviceId}/checks:
+    parameters:
+      - $ref: '#/components/parameters/deviceId'
+    get:
+      operationId: listDeviceChecks
+      summary: List the checks of a device
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        "200":
+          description: A page of checks ordered by creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createDeviceCheck
+      summary: Add a check to a device (admin)
+      description: |
+        Absent `intervalSeconds` and `timeoutSeconds` are copied from the device (ADR 0017).
+        A device has at most 20 checks, and all enabled checks together may not plan more than
+        300 results/s (422 `check.device_limit` / `check.capacity_exceeded`). A device whose host is an
+        IP address denied by the outbound policy cannot get checks (422 `check.target_denied`).
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckCreate'
+      responses:
+        "201":
+          description: Check created; its state starts `unknown`
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Check'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/UnprocessableContent'
+  /api/v1/checks/{checkId}:
+    parameters:
+      - $ref: '#/components/parameters/checkId'
+    get:
+      operationId: getCheck
+      summary: Get a check with its current state
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Check'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateCheck
+      summary: Partially update a check (admin)
+      description: |
+        Fields that are absent stay unchanged. `type` cannot change (delete and create instead);
+        `state` is owned by the Monitor Engine. Threshold changes apply from the next result.
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckUpdate'
+      responses:
+        "200":
+          description: Updated check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Check'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      operationId: deleteCheck
+      summary: Delete a check and its history (admin)
+      description: Deletes the check's state and transitions too; disable it instead to keep history.
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
 
 components:
   securitySchemes:
@@ -421,6 +560,14 @@ components:
       in: path
       required: true
       description: Device id
+      schema:
+        type: string
+        format: uuid
+    checkId:
+      name: checkId
+      in: path
+      required: true
+      description: Check id
       schema:
         type: string
         format: uuid
@@ -563,9 +710,11 @@ components:
         intervalSeconds:
           type: integer
           example: 60
+          description: Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
         timeoutSeconds:
           type: integer
           example: 5
+          description: Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
         status:
           $ref: '#/components/schemas/DeviceStatus'
         createdAt:
@@ -602,12 +751,13 @@ components:
           minimum: 10
           maximum: 86400
           default: 60
+          description: Default for checks created later without their own value (ADR 0017)
         timeoutSeconds:
           type: integer
           minimum: 1
           maximum: 60
           default: 5
-          description: Must be lower than intervalSeconds
+          description: Must be lower than intervalSeconds. Default for checks created later without their own value (ADR 0017)
     DeviceUpdate:
       type: object
       additionalProperties: false
@@ -632,10 +782,12 @@ components:
           type: integer
           minimum: 10
           maximum: 86400
+          description: Changes the default for checks created later; existing checks keep theirs (ADR 0017)
         timeoutSeconds:
           type: integer
           minimum: 1
           maximum: 60
+          description: Changes the default for checks created later; existing checks keep theirs (ADR 0017)
     DeviceList:
       type: object
       required: [items, nextCursor]
@@ -644,6 +796,178 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Device'
+        nextCursor:
+          type: string
+          nullable: true
+    CheckType:
+      type: string
+      enum: [icmp, tcp]
+    CheckStatus:
+      type: string
+      enum: [up, down, unknown]
+    CheckOutcome:
+      type: string
+      enum: [ok, fail, timeout, error]
+    CheckReason:
+      type: string
+      description: Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
+      enum: [no_reply, refused, unreachable, timeout, dns, dns_unavailable, icmp_unavailable, target_denied, probe_error, probe_degraded, stale, other]
+    CheckState:
+      type: object
+      description: |
+        Current confirmed state, written by the Monitor Engine. A check without a result for
+        3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
+      required: [status, reason, since, lastResultAt, lastOutcome, latencyMs, flapping]
+      properties:
+        status:
+          $ref: '#/components/schemas/CheckStatus'
+        reason:
+          allOf:
+            - $ref: '#/components/schemas/CheckReason'
+          nullable: true
+        since:
+          type: string
+          format: date-time
+          description: Start of the current status
+        lastResultAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastOutcome:
+          allOf:
+            - $ref: '#/components/schemas/CheckOutcome'
+          nullable: true
+        latencyMs:
+          type: number
+          format: double
+          nullable: true
+          description: Connect time (tcp) or average RTT (icmp) of the last result
+        flapping:
+          type: boolean
+    Check:
+      type: object
+      required: [id, deviceId, type, intervalSeconds, timeoutSeconds, failThreshold, recoverThreshold, enabled, state, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deviceId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/CheckType'
+        port:
+          type: integer
+          description: TCP port (tcp only)
+          example: 443
+        echoes:
+          type: integer
+          description: Echo requests per run (icmp only)
+          example: 3
+        intervalSeconds:
+          type: integer
+          example: 60
+        timeoutSeconds:
+          type: integer
+          example: 5
+        failThreshold:
+          type: integer
+          description: Consecutive fail/timeout results that confirm down
+          example: 3
+        recoverThreshold:
+          type: integer
+          description: Consecutive ok results that confirm up again
+          example: 2
+        enabled:
+          type: boolean
+        state:
+          $ref: '#/components/schemas/CheckState'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CheckCreate:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type:
+          $ref: '#/components/schemas/CheckType'
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: Required for tcp, not allowed for icmp
+        echoes:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+          description: icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+        intervalSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+          description: Default copied from the device
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 60
+          description: Must be lower than intervalSeconds; default copied from the device
+        failThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 3
+        recoverThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 2
+        enabled:
+          type: boolean
+          default: true
+    CheckUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        echoes:
+          type: integer
+          minimum: 1
+          maximum: 10
+        intervalSeconds:
+          type: integer
+          minimum: 10
+          maximum: 86400
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 60
+        failThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+        recoverThreshold:
+          type: integer
+          minimum: 1
+          maximum: 10
+        enabled:
+          type: boolean
+    CheckList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Check'
         nextCursor:
           type: string
           nullable: true
@@ -712,6 +1036,12 @@ components:
             $ref: '#/components/schemas/Problem'
     Conflict:
       description: Conflicts with an existing resource
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableContent:
+      description: Valid input that a business rule rejects (limits, outbound policy)
       content:
         application/problem+json:
           schema:
