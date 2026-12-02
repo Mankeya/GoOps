@@ -7,6 +7,7 @@ Every PR with a visible effect (API, schema, behavior, configuration, CI, docs t
 ## [Unreleased]
 
 ### Added
+- Checks API (v0.2, ADR 0017): `/api/v1/devices/{deviceId}/checks` (list, create) and `/api/v1/checks/{checkId}` (get, patch, delete) for icmp and tcp checks, with interval/timeout defaults copied from the device, thresholds, current state (reported `unknown`/`stale` after 3 intervals without a result), at most 20 checks per device and 300 planned results/s under an advisory lock, and the outbound target policy refusing devices on link-local, metadata, multicast or (outside development) loopback addresses. Migration `0006_checks` adds `checks` and `check_state`; `internal/checks` joins the coverage floor.
 - ADRs 0016 and 0017 (Proposed): ICMP checks with `pro-bing` in unprivileged mode plus a startup self-test; checks per device (icmp/tcp) with confirmed up/down state, flapping, device status aggregation, a transitions log for SLA and an outbound target policy (#14).
 - ADR 0015 (Proposed): platform metrics in Prometheus text format at `/metrics` on a separate local listener (`GOOPS_METRICS_ADDR`), with `client_golang`, a bounded-cardinality label rule and the initial metric set for API, engine, maintenance and database (#11).
 - ADR 0008 (Proposed): time-series tables use native PostgreSQL range partitioning (daily raw results, monthly hourly rollups) with retention, partition creation and rollups run by an in-process maintenance task; small tables use batched deletes (#10).

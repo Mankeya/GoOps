@@ -18,11 +18,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Mankeya/goops/internal/api/gen"
 	"github.com/Mankeya/goops/internal/auth"
+	"github.com/Mankeya/goops/internal/checks"
 	"github.com/Mankeya/goops/internal/devices"
+	"github.com/Mankeya/goops/internal/engine/probe"
 	"github.com/Mankeya/goops/internal/networks"
 	"github.com/Mankeya/goops/internal/platform/audit"
 	"github.com/Mankeya/goops/internal/platform/config"
@@ -108,12 +111,14 @@ type (
 	authAPI     = auth.Handler
 	networksAPI = networks.Handler
 	devicesAPI  = devices.Handler
+	checksAPI   = checks.Handler
 )
 
 type server struct {
 	*authAPI
 	*networksAPI
 	*devicesAPI
+	*checksAPI
 	health
 }
 
@@ -125,13 +130,32 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (htt
 	if err != nil {
 		return nil, err
 	}
+	deviceSvc := devices.NewService(devices.NewPgStore(pool), auditLog, time.Now)
+	policy := probe.Policy{AllowLoopback: cfg.Environment == config.EnvDevelopment}
 	srv := server{
 		authAPI:     authMod.Handler,
 		networksAPI: networks.New(pool, auditLog, time.Now),
-		devicesAPI:  devices.New(pool, auditLog, time.Now),
+		devicesAPI:  devices.NewHandler(deviceSvc),
+		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, time.Now),
 		health:      health{ping: pool.Ping},
 	}
 	return routes(srv, authMod.Service, logger), nil
+}
+
+// deviceLookup adapts the devices service to checks.Devices, keeping the
+// two modules independent (the consumer owns the interface).
+type deviceLookup struct{ svc *devices.Service }
+
+// Lookup returns the device fields checks need, mapping not-found to checks.ErrDeviceNotFound.
+func (l deviceLookup) Lookup(ctx context.Context, id uuid.UUID) (checks.Device, error) {
+	d, err := l.svc.Get(ctx, id)
+	if errors.Is(err, devices.ErrNotFound) {
+		return checks.Device{}, checks.ErrDeviceNotFound
+	}
+	if err != nil {
+		return checks.Device{}, err
+	}
+	return checks.Device{ID: d.ID, Host: d.Host, IntervalSeconds: d.IntervalSeconds, TimeoutSeconds: d.TimeoutSeconds}, nil
 }
 
 // routes mounts the generated router behind the middleware chain

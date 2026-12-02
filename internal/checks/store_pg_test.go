@@ -1,0 +1,207 @@
+//go:build integration
+
+package checks
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Mankeya/goops/internal/platform/db/dbtest"
+	"github.com/Mankeya/goops/internal/platform/id"
+)
+
+// defaultNetwork is the network seeded by migration 0001.
+var defaultNetwork = uuid.MustParse("00000000-0000-7000-8000-000000000001")
+
+func insertDevice(t *testing.T, pool *pgxpool.Pool, host string) uuid.UUID {
+	t.Helper()
+	devID := id.New()
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO devices (id, network_id, name, host, type, method)
+		VALUES ($1, $2, $3, $3, 'server', 'agentless')`, devID, defaultNetwork, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return devID
+}
+
+func newCheck(deviceID uuid.UUID, typ string, port, interval int) Check {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	c := Check{
+		ID: id.New(), DeviceID: deviceID, Type: typ, Port: port, IntervalSeconds: interval, TimeoutSeconds: 5,
+		FailThreshold: 3, RecoverThreshold: 2, Enabled: true, CreatedAt: now, UpdatedAt: now,
+		State: State{Status: StatusUnknown, Since: now},
+	}
+	if typ == TypeICMP {
+		c.Echoes = 3
+	}
+	return c
+}
+
+func TestPgStore_CRUD(t *testing.T) {
+	pool := dbtest.New(t)
+	st := NewPgStore(pool)
+	ctx := context.Background()
+	dev := insertDevice(t, pool, "10.0.0.1")
+
+	icmp := newCheck(dev, TypeICMP, 0, 60)
+	if err := st.Insert(ctx, icmp); err != nil {
+		t.Fatalf("Insert() error = %v", err)
+	}
+	got, err := st.Get(ctx, icmp.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if got.Port != 0 || got.Echoes != 3 || got.State.Status != StatusUnknown || !got.State.Since.Equal(icmp.State.Since) ||
+		got.State.Reason != nil || got.State.LastResultAt != nil {
+		t.Fatalf("Get() = %+v", got)
+	}
+
+	t.Run("one icmp per device (NULL port is not distinct)", func(t *testing.T) {
+		if err := st.Insert(ctx, newCheck(dev, TypeICMP, 0, 60)); !errors.Is(err, ErrDuplicate) {
+			t.Fatalf("error = %v, want ErrDuplicate", err)
+		}
+	})
+	t.Run("tcp ports are distinct", func(t *testing.T) {
+		if err := st.Insert(ctx, newCheck(dev, TypeTCP, 22, 60)); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Insert(ctx, newCheck(dev, TypeTCP, 22, 60)); !errors.Is(err, ErrDuplicate) {
+			t.Fatalf("error = %v, want ErrDuplicate", err)
+		}
+	})
+	t.Run("unknown device", func(t *testing.T) {
+		if err := st.Insert(ctx, newCheck(id.New(), TypeICMP, 0, 60)); !errors.Is(err, ErrDeviceNotFound) {
+			t.Fatalf("error = %v, want ErrDeviceNotFound", err)
+		}
+	})
+	t.Run("update keeps state", func(t *testing.T) {
+		u := got
+		u.FailThreshold, u.Enabled, u.UpdatedAt = 5, false, u.UpdatedAt.Add(time.Second)
+		if err := st.Update(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		after, _ := st.Get(ctx, icmp.ID)
+		if after.FailThreshold != 5 || after.Enabled || after.State.Status != StatusUnknown {
+			t.Fatalf("after update = %+v", after)
+		}
+		if err := st.Update(ctx, newCheck(dev, TypeTCP, 23, 60)); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("update missing: %v", err)
+		}
+	})
+	t.Run("list pages by id", func(t *testing.T) {
+		first, err := st.ListByDevice(ctx, dev, uuid.Nil, 1)
+		if err != nil || len(first) != 1 {
+			t.Fatalf("page 1 = %d, %v", len(first), err)
+		}
+		rest, err := st.ListByDevice(ctx, dev, first[0].ID, 10)
+		if err != nil || len(rest) != 1 || rest[0].ID == first[0].ID {
+			t.Fatalf("page 2 = %+v, %v", rest, err)
+		}
+	})
+	t.Run("constraints back the service rules", func(t *testing.T) {
+		bad := newCheck(dev, TypeICMP, 0, 60)
+		bad.Type, bad.Port = TypeTCP, 0 // tcp without port
+		if err := st.Insert(ctx, bad); err == nil {
+			t.Fatal("tcp without port was stored")
+		}
+		bad = newCheck(insertDevice(t, pool, "10.0.0.2"), TypeICMP, 0, 60)
+		bad.Echoes, bad.TimeoutSeconds = 6, 1 // last echo at 1 s: no time to answer
+		if err := st.Insert(ctx, bad); err == nil {
+			t.Fatal("6 echoes with a 1 s timeout were stored")
+		}
+	})
+	t.Run("deleting the device cascades to checks and state", func(t *testing.T) {
+		if _, err := pool.Exec(ctx, `DELETE FROM devices WHERE id = $1`, dev); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM checks WHERE device_id = $1) +
+			(SELECT count(*) FROM check_state WHERE check_id = $2)`, dev, icmp.ID).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("rows left = %d, %v", n, err)
+		}
+		if err := st.Delete(ctx, icmp.ID); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("Delete after cascade: %v", err)
+		}
+	})
+}
+
+func TestPgStore_Limits(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+
+	t.Run("per-device limit holds under concurrent creates", func(t *testing.T) {
+		st := NewPgStore(pool)
+		st.maxPerDevice = 3
+		dev := insertDevice(t, pool, "10.1.0.1")
+		var wg sync.WaitGroup
+		errs := make([]error, 10)
+		for i := range errs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				errs[i] = st.Insert(ctx, newCheck(dev, TypeTCP, 1000+i, 60))
+			}()
+		}
+		wg.Wait()
+		ok, limited := 0, 0
+		for _, err := range errs {
+			switch {
+			case err == nil:
+				ok++
+			case errors.Is(err, ErrDeviceLimit):
+				limited++
+			default:
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+		if ok != 3 || limited != 7 {
+			t.Fatalf("ok = %d, limited = %d; want 3 and 7", ok, limited)
+		}
+	})
+
+	t.Run("load limit is exact and only blocks increases", func(t *testing.T) {
+		st := NewPgStore(pool)
+		st.maxLoad = 0.3 // three checks at the 10 s floor
+		if _, err := pool.Exec(ctx, `DELETE FROM checks`); err != nil {
+			t.Fatal(err)
+		}
+		dev := insertDevice(t, pool, "10.2.0.1")
+		var created []Check
+		for port := 1; port <= 3; port++ {
+			c := newCheck(dev, TypeTCP, port, 10)
+			if err := st.Insert(ctx, c); err != nil {
+				t.Fatalf("check %d at exactly the limit: %v", port, err)
+			}
+			created = append(created, c)
+		}
+		if err := st.Insert(ctx, newCheck(dev, TypeTCP, 4, 10)); !errors.Is(err, ErrCapacityExceeded) {
+			t.Fatalf("above the limit: %v, want ErrCapacityExceeded", err)
+		}
+		disabled := newCheck(dev, TypeTCP, 5, 10)
+		disabled.Enabled = false
+		if err := st.Insert(ctx, disabled); err != nil {
+			t.Fatalf("a disabled check adds no load: %v", err)
+		}
+		disabled.Enabled = true
+		if err := st.Update(ctx, disabled); !errors.Is(err, ErrCapacityExceeded) {
+			t.Fatalf("enabling above the limit: %v, want ErrCapacityExceeded", err)
+		}
+		st.maxLoad = 0.2 // the limit drops below the current load
+		slower := created[0]
+		slower.IntervalSeconds = 20
+		if err := st.Update(ctx, slower); err != nil {
+			t.Fatalf("lowering a check's load is always allowed: %v", err)
+		}
+		slower.FailThreshold = 4
+		if err := st.Update(ctx, slower); err != nil {
+			t.Fatalf("an edit that keeps the load is always allowed: %v", err)
+		}
+	})
+}

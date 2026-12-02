@@ -15,6 +15,117 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CheckOutcome.
+const (
+	CheckOutcomeError   CheckOutcome = "error"
+	CheckOutcomeFail    CheckOutcome = "fail"
+	CheckOutcomeOk      CheckOutcome = "ok"
+	CheckOutcomeTimeout CheckOutcome = "timeout"
+)
+
+// Valid indicates whether the value is a known member of the CheckOutcome enum.
+func (e CheckOutcome) Valid() bool {
+	switch e {
+	case CheckOutcomeError:
+		return true
+	case CheckOutcomeFail:
+		return true
+	case CheckOutcomeOk:
+		return true
+	case CheckOutcomeTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckReason.
+const (
+	CheckReasonDns             CheckReason = "dns"
+	CheckReasonDnsUnavailable  CheckReason = "dns_unavailable"
+	CheckReasonIcmpUnavailable CheckReason = "icmp_unavailable"
+	CheckReasonNoReply         CheckReason = "no_reply"
+	CheckReasonOther           CheckReason = "other"
+	CheckReasonProbeDegraded   CheckReason = "probe_degraded"
+	CheckReasonProbeError      CheckReason = "probe_error"
+	CheckReasonRefused         CheckReason = "refused"
+	CheckReasonStale           CheckReason = "stale"
+	CheckReasonTargetDenied    CheckReason = "target_denied"
+	CheckReasonTimeout         CheckReason = "timeout"
+	CheckReasonUnreachable     CheckReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the CheckReason enum.
+func (e CheckReason) Valid() bool {
+	switch e {
+	case CheckReasonDns:
+		return true
+	case CheckReasonDnsUnavailable:
+		return true
+	case CheckReasonIcmpUnavailable:
+		return true
+	case CheckReasonNoReply:
+		return true
+	case CheckReasonOther:
+		return true
+	case CheckReasonProbeDegraded:
+		return true
+	case CheckReasonProbeError:
+		return true
+	case CheckReasonRefused:
+		return true
+	case CheckReasonStale:
+		return true
+	case CheckReasonTargetDenied:
+		return true
+	case CheckReasonTimeout:
+		return true
+	case CheckReasonUnreachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckStatus.
+const (
+	CheckStatusDown    CheckStatus = "down"
+	CheckStatusUnknown CheckStatus = "unknown"
+	CheckStatusUp      CheckStatus = "up"
+)
+
+// Valid indicates whether the value is a known member of the CheckStatus enum.
+func (e CheckStatus) Valid() bool {
+	switch e {
+	case CheckStatusDown:
+		return true
+	case CheckStatusUnknown:
+		return true
+	case CheckStatusUp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckType.
+const (
+	Icmp CheckType = "icmp"
+	Tcp  CheckType = "tcp"
+)
+
+// Valid indicates whether the value is a known member of the CheckType enum.
+func (e CheckType) Valid() bool {
+	switch e {
+	case Icmp:
+		return true
+	case Tcp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceMethod.
 const (
 	Agent     DeviceMethod = "agent"
@@ -56,25 +167,25 @@ func (e DeviceStatus) Valid() bool {
 
 // Defines values for DeviceType.
 const (
-	Firewall DeviceType = "firewall"
-	Other    DeviceType = "other"
-	Router   DeviceType = "router"
-	Server   DeviceType = "server"
-	Switch   DeviceType = "switch"
+	DeviceTypeFirewall DeviceType = "firewall"
+	DeviceTypeOther    DeviceType = "other"
+	DeviceTypeRouter   DeviceType = "router"
+	DeviceTypeServer   DeviceType = "server"
+	DeviceTypeSwitch   DeviceType = "switch"
 )
 
 // Valid indicates whether the value is a known member of the DeviceType enum.
 func (e DeviceType) Valid() bool {
 	switch e {
-	case Firewall:
+	case DeviceTypeFirewall:
 		return true
-	case Other:
+	case DeviceTypeOther:
 		return true
-	case Router:
+	case DeviceTypeRouter:
 		return true
-	case Server:
+	case DeviceTypeServer:
 		return true
-	case Switch:
+	case DeviceTypeSwitch:
 		return true
 	default:
 		return false
@@ -117,6 +228,110 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Check defines model for Check.
+type Check struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	DeviceId  openapi_types.UUID `json:"deviceId"`
+
+	// Echoes Echo requests per run (icmp only)
+	//
+	// Example: 3
+	Echoes  *int `json:"echoes,omitempty"`
+	Enabled bool `json:"enabled"`
+
+	// FailThreshold Consecutive fail/timeout results that confirm down
+	//
+	// Example: 3
+	FailThreshold int                `json:"failThreshold"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// IntervalSeconds Example: 60
+	IntervalSeconds int `json:"intervalSeconds"`
+
+	// Port TCP port (tcp only)
+	//
+	// Example: 443
+	Port *int `json:"port,omitempty"`
+
+	// RecoverThreshold Consecutive ok results that confirm up again
+	//
+	// Example: 2
+	RecoverThreshold int `json:"recoverThreshold"`
+
+	// State Current confirmed state, written by the Monitor Engine. A check without a result for
+	// 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
+	State CheckState `json:"state"`
+
+	// TimeoutSeconds Example: 5
+	TimeoutSeconds int       `json:"timeoutSeconds"`
+	Type           CheckType `json:"type"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+}
+
+// CheckCreate defines model for CheckCreate.
+type CheckCreate struct {
+	// Echoes icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+	Echoes        *int  `json:"echoes,omitempty"`
+	Enabled       *bool `json:"enabled,omitempty"`
+	FailThreshold *int  `json:"failThreshold,omitempty"`
+
+	// IntervalSeconds Default copied from the device
+	IntervalSeconds *int `json:"intervalSeconds,omitempty"`
+
+	// Port Required for tcp, not allowed for icmp
+	Port             *int `json:"port,omitempty"`
+	RecoverThreshold *int `json:"recoverThreshold,omitempty"`
+
+	// TimeoutSeconds Must be lower than intervalSeconds; default copied from the device
+	TimeoutSeconds *int      `json:"timeoutSeconds,omitempty"`
+	Type           CheckType `json:"type"`
+}
+
+// CheckList defines model for CheckList.
+type CheckList struct {
+	Items      []Check `json:"items"`
+	NextCursor *string `json:"nextCursor"`
+}
+
+// CheckOutcome defines model for CheckOutcome.
+type CheckOutcome string
+
+// CheckReason Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
+type CheckReason string
+
+// CheckState Current confirmed state, written by the Monitor Engine. A check without a result for
+// 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
+type CheckState struct {
+	Flapping     bool          `json:"flapping"`
+	LastOutcome  *CheckOutcome `json:"lastOutcome"`
+	LastResultAt *time.Time    `json:"lastResultAt"`
+
+	// LatencyMs Connect time (tcp) or average RTT (icmp) of the last result
+	LatencyMs *float64     `json:"latencyMs"`
+	Reason    *CheckReason `json:"reason"`
+
+	// Since Start of the current status
+	Since  time.Time   `json:"since"`
+	Status CheckStatus `json:"status"`
+}
+
+// CheckStatus defines model for CheckStatus.
+type CheckStatus string
+
+// CheckType defines model for CheckType.
+type CheckType string
+
+// CheckUpdate defines model for CheckUpdate.
+type CheckUpdate struct {
+	Echoes           *int  `json:"echoes,omitempty"`
+	Enabled          *bool `json:"enabled,omitempty"`
+	FailThreshold    *int  `json:"failThreshold,omitempty"`
+	IntervalSeconds  *int  `json:"intervalSeconds,omitempty"`
+	Port             *int  `json:"port,omitempty"`
+	RecoverThreshold *int  `json:"recoverThreshold,omitempty"`
+	TimeoutSeconds   *int  `json:"timeoutSeconds,omitempty"`
+}
+
 // Device defines model for Device.
 type Device struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -130,7 +345,9 @@ type Device struct {
 	Host string             `json:"host"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// IntervalSeconds Example: 60
+	// IntervalSeconds Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
+	//
+	// Example: 60
 	IntervalSeconds int          `json:"intervalSeconds"`
 	Method          DeviceMethod `json:"method"`
 
@@ -139,7 +356,9 @@ type Device struct {
 	NetworkId openapi_types.UUID `json:"networkId"`
 	Status    DeviceStatus       `json:"status"`
 
-	// TimeoutSeconds Example: 5
+	// TimeoutSeconds Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
+	//
+	// Example: 5
 	TimeoutSeconds int        `json:"timeoutSeconds"`
 	Type           DeviceType `json:"type"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
@@ -147,14 +366,16 @@ type Device struct {
 
 // DeviceCreate defines model for DeviceCreate.
 type DeviceCreate struct {
-	Group           *string            `json:"group,omitempty"`
-	Host            string             `json:"host"`
+	Group *string `json:"group,omitempty"`
+	Host  string  `json:"host"`
+
+	// IntervalSeconds Default for checks created later without their own value (ADR 0017)
 	IntervalSeconds *int               `json:"intervalSeconds,omitempty"`
 	Method          DeviceMethod       `json:"method"`
 	Name            string             `json:"name"`
 	NetworkId       openapi_types.UUID `json:"networkId"`
 
-	// TimeoutSeconds Must be lower than intervalSeconds
+	// TimeoutSeconds Must be lower than intervalSeconds. Default for checks created later without their own value (ADR 0017)
 	TimeoutSeconds *int       `json:"timeoutSeconds,omitempty"`
 	Type           DeviceType `json:"type"`
 }
@@ -176,13 +397,17 @@ type DeviceType string
 
 // DeviceUpdate defines model for DeviceUpdate.
 type DeviceUpdate struct {
-	Group           *string       `json:"group,omitempty"`
-	Host            *string       `json:"host,omitempty"`
+	Group *string `json:"group,omitempty"`
+	Host  *string `json:"host,omitempty"`
+
+	// IntervalSeconds Changes the default for checks created later; existing checks keep theirs (ADR 0017)
 	IntervalSeconds *int          `json:"intervalSeconds,omitempty"`
 	Method          *DeviceMethod `json:"method,omitempty"`
 	Name            *string       `json:"name,omitempty"`
-	TimeoutSeconds  *int          `json:"timeoutSeconds,omitempty"`
-	Type            *DeviceType   `json:"type,omitempty"`
+
+	// TimeoutSeconds Changes the default for checks created later; existing checks keep theirs (ADR 0017)
+	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"`
+	Type           *DeviceType `json:"type,omitempty"`
 }
 
 // FieldError defines model for FieldError.
@@ -282,6 +507,9 @@ type UserRegister struct {
 	Password string `json:"password"`
 }
 
+// CheckId defines model for checkId.
+type CheckId = openapi_types.UUID
+
 // Cursor defines model for cursor.
 type Cursor = string
 
@@ -312,6 +540,9 @@ type TooManyRequests = Problem
 // Unauthorized RFC 9457 problem details with GoOps extensions
 type Unauthorized = Problem
 
+// UnprocessableContent RFC 9457 problem details with GoOps extensions
+type UnprocessableContent = Problem
+
 // ListDevicesParams defines parameters for ListDevices.
 type ListDevicesParams struct {
 	// Limit Page size (default 50, max 200)
@@ -330,6 +561,15 @@ type ListDevicesParams struct {
 	Status *DeviceStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
+// ListDeviceChecksParams defines parameters for ListDeviceChecks.
+type ListDeviceChecksParams struct {
+	// Limit Page size (default 50, max 200)
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `nextCursor`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListNetworksParams defines parameters for ListNetworks.
 type ListNetworksParams struct {
 	// Limit Page size (default 50, max 200)
@@ -345,11 +585,17 @@ type LoginJSONRequestBody = UserLogin
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = UserRegister
 
+// UpdateCheckJSONRequestBody defines body for UpdateCheck for application/json ContentType.
+type UpdateCheckJSONRequestBody = CheckUpdate
+
 // CreateDeviceJSONRequestBody defines body for CreateDevice for application/json ContentType.
 type CreateDeviceJSONRequestBody = DeviceCreate
 
 // UpdateDeviceJSONRequestBody defines body for UpdateDevice for application/json ContentType.
 type UpdateDeviceJSONRequestBody = DeviceUpdate
+
+// CreateDeviceCheckJSONRequestBody defines body for CreateDeviceCheck for application/json ContentType.
+type CreateDeviceCheckJSONRequestBody = CheckCreate
 
 // CreateNetworkJSONRequestBody defines body for CreateNetwork for application/json ContentType.
 type CreateNetworkJSONRequestBody = NetworkCreate
@@ -371,6 +617,15 @@ type ServerInterface interface {
 	// Register Create the first (admin) user
 	// (POST /api/v1/auth/register)
 	Register(w http.ResponseWriter, r *http.Request)
+	// DeleteCheck Delete a check and its history (admin)
+	// (DELETE /api/v1/checks/{checkId})
+	DeleteCheck(w http.ResponseWriter, r *http.Request, checkId CheckId)
+	// GetCheck Get a check with its current state
+	// (GET /api/v1/checks/{checkId})
+	GetCheck(w http.ResponseWriter, r *http.Request, checkId CheckId)
+	// UpdateCheck Partially update a check (admin)
+	// (PATCH /api/v1/checks/{checkId})
+	UpdateCheck(w http.ResponseWriter, r *http.Request, checkId CheckId)
 	// ListDevices List devices
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request, params ListDevicesParams)
@@ -386,6 +641,12 @@ type ServerInterface interface {
 	// UpdateDevice Partially update a device (admin)
 	// (PATCH /api/v1/devices/{deviceId})
 	UpdateDevice(w http.ResponseWriter, r *http.Request, deviceId DeviceId)
+	// ListDeviceChecks List the checks of a device
+	// (GET /api/v1/devices/{deviceId}/checks)
+	ListDeviceChecks(w http.ResponseWriter, r *http.Request, deviceId DeviceId, params ListDeviceChecksParams)
+	// CreateDeviceCheck Add a check to a device (admin)
+	// (POST /api/v1/devices/{deviceId}/checks)
+	CreateDeviceCheck(w http.ResponseWriter, r *http.Request, deviceId DeviceId)
 	// ListNetworks List networks (sites)
 	// (GET /api/v1/networks)
 	ListNetworks(w http.ResponseWriter, r *http.Request, params ListNetworksParams)
@@ -473,6 +734,84 @@ func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCheck operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCheck(w, r, checkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCheck operation middleware
+func (siw *ServerInterfaceWrapper) GetCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCheck(w, r, checkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCheck operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCheck(w, r, checkId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -650,6 +989,87 @@ func (siw *ServerInterfaceWrapper) UpdateDevice(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateDevice(w, r, deviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDeviceChecks operation middleware
+func (siw *ServerInterfaceWrapper) ListDeviceChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deviceId" -------------
+	var deviceId DeviceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deviceId", r.PathValue("deviceId"), &deviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deviceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDeviceChecksParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDeviceChecks(w, r, deviceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDeviceCheck operation middleware
+func (siw *ServerInterfaceWrapper) CreateDeviceCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deviceId" -------------
+	var deviceId DeviceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deviceId", r.PathValue("deviceId"), &deviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deviceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDeviceCheck(w, r, deviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -908,6 +1328,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.DeleteDevice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.GetDevice)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.UpdateDevice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/devices/{deviceId}/checks", wrapper.ListDeviceChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/devices/{deviceId}/checks", wrapper.CreateDeviceCheck)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.DeleteCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.GetCheck)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.UpdateCheck)
 
 	return m
 }
