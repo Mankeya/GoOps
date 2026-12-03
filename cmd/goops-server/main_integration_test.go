@@ -18,6 +18,7 @@ import (
 	"github.com/Mankeya/goops/internal/platform/config"
 	"github.com/Mankeya/goops/internal/platform/db/dbtest"
 	"github.com/Mankeya/goops/internal/platform/id"
+	"github.com/Mankeya/goops/internal/platform/metrics"
 )
 
 const (
@@ -73,7 +74,8 @@ func (c *client) expect(method, path, body string, want int) map[string]any {
 func TestServer_EndToEnd(t *testing.T) {
 	pool := dbtest.New(t)
 	cfg := config.Config{JWTSecret: []byte("0123456789abcdef0123456789abcdef"), Environment: config.EnvDevelopment}
-	h, err := newHandler(pool, cfg, slog.New(slog.DiscardHandler))
+	reg := metrics.New("test")
+	h, err := newHandler(pool, cfg, slog.New(slog.DiscardHandler), reg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +183,12 @@ func TestServer_EndToEnd(t *testing.T) {
 	admin2.expect("GET", checkPath, "", 404) // checks are deleted with their device
 	admin2.expect("POST", "/api/v1/auth/logout", "", 204)
 	admin2.expect("POST", "/api/v1/auth/refresh", "", 401)
+
+	// Platform metrics (ADR 0015): requests are labelled by route pattern.
+	if n, ok := reg.Value("goops_http_requests_total",
+		map[string]string{"route": "/api/v1/devices/{deviceId}", "method": "GET", "code_class": "2xx"}); !ok || n < 1 {
+		t.Fatalf("device GET requests metric = %v, %v", n, ok)
+	}
 }
 
 // cloneJar copies the cookies of c (simulates a stolen refresh token).

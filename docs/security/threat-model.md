@@ -17,6 +17,7 @@ User credentials (password hashes, refresh tokens), JWT signing secret, device i
 | Browser/app -> API | Information disclosure | RFC 9457 problems with stable codes; 500 never carries internals; `Cache-Control: no-store`, `nosniff`, restrictive CSP |
 | Browser/app -> API | DoS | Server read/write/idle timeouts, header and body caps, bounded rate-limiter memory |
 | Browser/app -> API | Checks used to reach internal or cloud-metadata services (SSRF), or to flood targets | Check writes are admin-only and audited; a device whose host is an IP literal denied by the outbound policy (link-local, metadata, multicast, broadcast, unspecified, loopback outside development; mapped/NAT64 forms unwrapped) gets no checks (`internal/engine/probe`, ADR 0017); at most 20 checks per device and 300 planned results/s, enforced under an advisory lock. The probe re-applies the policy to the resolved address on every run (probe slice, ADR 0016/0017) |
+| Local network -> `/metrics` listener | Reconnaissance of internals, scrape flooding | Separate listener (`GOOPS_METRICS_ADDR`, default `127.0.0.1:8081`, `off` disables), never the API port; no auth by design (ADR 0015), so it must stay on loopback or an internal network (port not published in containers); labels carry only bounded values (no ids, hosts, IPs, paths, errors); no `pprof` |
 | API -> PostgreSQL | Data tampering, leaks | Constraints mirror domain rules; `statement_timeout` 5 s; secrets only from environment |
 
 ## Known gaps (tracked)

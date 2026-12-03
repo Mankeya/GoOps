@@ -39,7 +39,7 @@ cd goops
 cp .env.example .env        # set POSTGRES_PASSWORD (also in DATABASE_URL) and JWT_SECRET
 make up                     # PostgreSQL 17 in Docker
 make migrate                # apply db/migrations
-make run                    # API on http://127.0.0.1:8080
+make run                    # API on http://127.0.0.1:8080, metrics on http://127.0.0.1:8081/metrics
 ```
 
 Requires: Go 1.27+, GNU Make, Docker Desktop, Node (for `api-check`). Windows notes: see [ADR 0012](docs/decisions/0012-windows-toolchain.md).
@@ -69,6 +69,7 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 | PostgreSQL 17 + pgx + goose | State, metrics, events, migrations | [ADR 0005](docs/decisions/0005-postgres-driver-and-migrations.md) |
 | OpenAPI + Redocly + oapi-codegen | Contract-first API | [ADR 0006](docs/decisions/0006-openapi-tooling.md) |
 | golang-jwt + bcrypt (x/crypto) | Access tokens, password hashing | [ADR 0007](docs/decisions/0007-authentication.md) |
+| Prometheus client_golang | Platform metrics at `/metrics` on a separate local listener | [ADR 0015](docs/decisions/0015-platform-metrics.md) |
 | Docker Compose, GitHub Actions | Local stack, CI | [ADR 0001](docs/decisions/0001-initial-decisions.md), [ADR 0012](docs/decisions/0012-windows-toolchain.md) |
 
 ## Design decisions and trade-offs

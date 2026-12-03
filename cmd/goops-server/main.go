@@ -31,6 +31,7 @@ import (
 	"github.com/Mankeya/goops/internal/platform/config"
 	"github.com/Mankeya/goops/internal/platform/db"
 	"github.com/Mankeya/goops/internal/platform/httpserver"
+	"github.com/Mankeya/goops/internal/platform/metrics"
 	"github.com/Mankeya/goops/internal/platform/version"
 )
 
@@ -71,30 +72,70 @@ func run(args []string) error {
 		return nil
 	}
 
-	handler, err := newHandler(pool, cfg, logger)
+	reg := metrics.New(version.Version)
+	reg.RegisterPool(pool)
+	handler, err := newHandler(pool, cfg, logger, reg)
 	if err != nil {
 		return err
 	}
-	srv := httpserver.New(cfg.Addr, handler)
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	logger.Info("goops-server listening", "addr", cfg.Addr, "version", version.Version, "env", cfg.Environment)
+	servers := []namedServer{{"api", httpserver.New(cfg.Addr, handler)}}
+	if cfg.MetricsAddr != config.MetricsOff {
+		servers = append(servers, namedServer{"metrics", httpserver.New(cfg.MetricsAddr, metricsMux(reg))})
+	}
+	logger.Info("goops-server starting", "addr", cfg.Addr, "metrics_addr", cfg.MetricsAddr,
+		"version", version.Version, "env", cfg.Environment)
+	if err := serve(ctx, servers); err != nil {
+		return err
+	}
+	logger.Info("goops-server stopped cleanly")
+	return nil
+}
 
+// metricsMux serves only GET /metrics; everything else is 404.
+func metricsMux(reg *metrics.Registry) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", reg.Handler())
+	return mux
+}
+
+// namedServer is an HTTP server with a name for errors and logs.
+type namedServer struct {
+	name string
+	srv  *http.Server
+}
+
+// serve runs every server until ctx is cancelled or one of them fails, then
+// shuts all of them down within shutdownTimeout.
+func serve(ctx context.Context, servers []namedServer) error {
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() {
+			if err := s.srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				errc <- fmt.Errorf("%s server: %w", s.name, err)
+				return
+			}
+			errc <- nil
+		}()
+	}
+	var first error
+	pending := len(servers)
 	select {
-	case err := <-errc:
-		return fmt.Errorf("http server: %w", err)
+	case first = <-errc:
+		pending--
 	case <-ctx.Done():
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
+	errs := []error{first}
+	for _, s := range servers {
+		if err := s.srv.Shutdown(shutdownCtx); err != nil {
+			errs = append(errs, fmt.Errorf("shutdown %s: %w", s.name, err))
+		}
 	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("http server: %w", err)
+	for range pending {
+		errs = append(errs, <-errc)
 	}
-	logger.Info("goops-server stopped cleanly")
-	return nil
+	return errors.Join(errs...)
 }
 
 func newLogger(env string) *slog.Logger {
@@ -124,7 +165,7 @@ type server struct {
 
 var _ gen.ServerInterface = server{}
 
-func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.Handler, error) {
+func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *metrics.Registry) (http.Handler, error) {
 	auditLog := audit.NewPgLog(pool)
 	authMod, err := auth.New(pool, auditLog, cfg.JWTSecret, cfg.SecureCookies(), time.Now)
 	if err != nil {
@@ -139,7 +180,7 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (htt
 		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, time.Now),
 		health:      health{ping: pool.Ping},
 	}
-	return routes(srv, authMod.Service, logger), nil
+	return routes(srv, authMod.Service, logger, reg), nil
 }
 
 // deviceLookup adapts the devices service to checks.Devices, keeping the
@@ -159,8 +200,9 @@ func (l deviceLookup) Lookup(ctx context.Context, id uuid.UUID) (checks.Device, 
 }
 
 // routes mounts the generated router behind the middleware chain
-// (request id -> recover -> logging -> security headers -> client ip -> auth).
-func routes(si gen.ServerInterface, tokens httpserver.TokenAuthenticator, logger *slog.Logger) http.Handler {
+// (request id -> recover -> logging -> security headers -> client ip -> auth
+// -> metrics). Metrics is innermost so it sees the route pattern the mux sets.
+func routes(si gen.ServerInterface, tokens httpserver.TokenAuthenticator, logger *slog.Logger, reg *metrics.Registry) http.Handler {
 	mux := gen.HandlerWithOptions(si, gen.StdHTTPServerOptions{ErrorHandlerFunc: httpserver.ParamError})
 	return httpserver.Chain(mux,
 		httpserver.RequestID,
@@ -169,5 +211,6 @@ func routes(si gen.ServerInterface, tokens httpserver.TokenAuthenticator, logger
 		httpserver.SecurityHeaders,
 		httpserver.ClientIP,
 		httpserver.Authenticate(tokens),
+		httpserver.Metrics(reg),
 	)
 }
