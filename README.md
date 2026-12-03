@@ -15,7 +15,7 @@ Unified Network Management Platform: monitor devices, services and metrics acros
 | Topology and incidents | Planned (v0.7) |
 | Advanced auth, SLA reports, docs | Planned (v1.0) |
 
-v0.1 delivers the REST API with authentication, networks (sites) and device registration on PostgreSQL. Monitoring starts in v0.2.
+v0.1 delivers the REST API with authentication, networks (sites) and device registration on PostgreSQL. v0.2 adds agentless monitoring: ICMP, TCP and HTTP(S) checks per device, confirmed up/down state, result and transition history and hourly rollups, served by the API (the dashboard comes in v0.3).
 
 ## Architecture
 
@@ -111,7 +111,7 @@ Rules for agents and contributors: [AGENTS.md](AGENTS.md). Skills live in the se
 | Version | Scope |
 |---|---|
 | v0.1 | API, database, device registration |
-| v0.2 | ICMP and TCP monitoring |
+| v0.2 | ICMP, TCP and HTTP(S) monitoring |
 | v0.3 | Flutter Web dashboard |
 | v0.4 | Desktop and Mobile apps |
 | v0.5 | Go agent |

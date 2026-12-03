@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). Next: v0.3, which starts with ADRs for its OPEN Flutter choices.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -31,7 +31,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Time-series storage | Native PostgreSQL range partitioning (daily raw results, monthly hourly rollups), no extension; partitions, rollups and retention run by an in-process maintenance task (`internal/platform/maintenance`) (ADR 0008) |
 | Platform metrics | Prometheus text format at `/metrics` via `client_golang`, separate local listener `GOOPS_METRICS_ADDR` (default `127.0.0.1:8081`), bounded-cardinality labels only; no tracing (ADR 0015) |
 | ICMP probe | `github.com/prometheus-community/pro-bing` behind a `Prober` interface; unprivileged on Linux/macOS (no `NET_RAW`, `ping_group_range`), privileged only on Windows dev; per-run privilege errors are `error`/`icmp_unavailable` (ADR 0016) |
-| Checks and state | Checks per device (icmp/tcp), device interval/timeout are defaults for new checks; confirmed up/down (fail 3 / recover 2), `error` never means down, flapping, `check_transitions` + `device_transitions` for SLA; outbound policy on the resolved IP (link-local, metadata, mapped/NAT64 denied; loopback only in development) (ADR 0017) |
+| Checks and state | Checks per device (icmp/tcp, http per ADR 0020), device interval/timeout are defaults for new checks; confirmed up/down (fail 3 / recover 2), `error` never means down, flapping, `check_transitions` + `device_transitions` for SLA; outbound policy on the resolved IP (link-local, metadata, mapped/NAT64 denied; loopback only in development) (ADR 0017) |
 | Monitor Engine runtime | One active engine (advisory lock + fencing epoch), in-memory evaluator, batched writes (1 s / 500 results, bounded buffer), 256 workers default, engine downtime as one `engine_gaps` row (ADR 0018) |
 | Probe health guards | Serve-stale DNS up to 24 h; DNS/ICMP circuit breakers (canaries + ICMP-vs-TCP evidence) hold state 5 min, then `unknown`, never down; firewall rules in the deploy runbook (ADR 0019) |
 | HTTP checks | Type `http` against the device host only: `scheme`, `port` (default 80/443), `path`, status range (default 200-399), one GET, no redirects/proxy/cookies/body read; TLS verified unless an admin sets `tlsVerify: false`; handshake or certificate failure is `fail`/`tls`; certificate expiry recorded (ADR 0020) |
@@ -47,7 +47,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Version | Scope |
 |---|---|
 | v0.1 | API, database, device registration |
-| v0.2 | ICMP and TCP monitoring |
+| v0.2 | ICMP, TCP and HTTP(S) monitoring |
 | v0.3 | Flutter Web dashboard |
 | v0.4 | Desktop and Mobile apps |
 | v0.5 | Go agent |
