@@ -235,6 +235,8 @@ func TestDeviceStatus(t *testing.T) {
 		{"down beats unknown", []DeviceCheck{c(TypeTCP, StatusUnknown, true), c(TypeTCP, StatusDown, true)}, StatusDown, false},
 		{"icmp down alone is down", []DeviceCheck{c(TypeICMP, StatusDown, true)}, StatusDown, false},
 		{"icmp down with tcp up is up and blocked", []DeviceCheck{c(TypeICMP, StatusDown, true), c(TypeTCP, StatusUp, true)}, StatusUp, true},
+		{"icmp down with http up is up and blocked", []DeviceCheck{c(TypeICMP, StatusDown, true), c(TypeHTTP, StatusUp, true)}, StatusUp, true},
+		{"http down is down", []DeviceCheck{c(TypeICMP, StatusUp, true), c(TypeHTTP, StatusDown, true)}, StatusDown, false},
 		{"icmp down with a disabled tcp up is down", []DeviceCheck{c(TypeICMP, StatusDown, true), c(TypeTCP, StatusUp, false)}, StatusDown, false},
 		{"disabled down check ignored", []DeviceCheck{c(TypeTCP, StatusUp, true), c(TypeICMP, StatusDown, false)}, StatusUp, false},
 	}

@@ -46,6 +46,7 @@ func (h *Handler) CreateDeviceCheck(w http.ResponseWriter, r *http.Request, devi
 	}
 	c, err := h.svc.Create(r.Context(), deviceID, CreateInput{
 		Type: string(body.Type), Port: body.Port, Echoes: body.Echoes,
+		HTTP:            httpInput(body.Scheme, body.Path, body.TlsVerify, body.ExpectedStatusMin, body.ExpectedStatusMax),
 		IntervalSeconds: body.IntervalSeconds, TimeoutSeconds: body.TimeoutSeconds,
 		FailThreshold: body.FailThreshold, RecoverThreshold: body.RecoverThreshold, Enabled: body.Enabled,
 	})
@@ -76,6 +77,7 @@ func (h *Handler) UpdateCheck(w http.ResponseWriter, r *http.Request, checkID ge
 	}
 	in := UpdateInput{
 		Port: body.Port, Echoes: body.Echoes, IntervalSeconds: body.IntervalSeconds, TimeoutSeconds: body.TimeoutSeconds,
+		HTTP:          httpInput(body.Scheme, body.Path, body.TlsVerify, body.ExpectedStatusMin, body.ExpectedStatusMax),
 		FailThreshold: body.FailThreshold, RecoverThreshold: body.RecoverThreshold, Enabled: body.Enabled,
 	}
 	if in == (UpdateInput{}) {
@@ -116,6 +118,15 @@ func toAPI(c Check) gen.Check {
 	if c.Echoes != 0 {
 		out.Echoes = &c.Echoes
 	}
+	if c.Type == TypeHTTP {
+		h := c.HTTP
+		scheme := gen.HttpScheme(h.Scheme)
+		out.Scheme, out.Path = &scheme, &h.Path
+		out.ExpectedStatusMin, out.ExpectedStatusMax = &h.StatusMin, &h.StatusMax
+		if h.Scheme == SchemeHTTPS {
+			out.TlsVerify = &h.TLSVerify
+		}
+	}
 	if c.State.Reason != nil {
 		reason := gen.CheckReason(*c.State.Reason)
 		out.State.Reason = &reason
@@ -127,6 +138,16 @@ func toAPI(c Check) gen.Check {
 	return out
 }
 
+// httpInput maps the optional http fields of a request body.
+func httpInput(scheme *gen.HttpScheme, path *string, tlsVerify *bool, statusMin, statusMax *int) HTTPInput {
+	in := HTTPInput{Path: path, TLSVerify: tlsVerify, StatusMin: statusMin, StatusMax: statusMax}
+	if scheme != nil {
+		s := string(*scheme)
+		in.Scheme = &s
+	}
+	return in
+}
+
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -135,7 +156,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpserver.WriteProblem(w, r, http.StatusNotFound, "device.not_found", "The device does not exist.", nil)
 	case errors.Is(err, ErrDuplicate):
 		httpserver.WriteProblem(w, r, http.StatusConflict, "check.duplicate",
-			"The device already has a check with this type and port.", nil)
+			"The device already has a check with this type, port and path.", nil)
 	case errors.Is(err, ErrDeviceLimit):
 		httpserver.WriteProblem(w, r, http.StatusUnprocessableEntity, "check.device_limit",
 			"The device already has the maximum of 20 checks.", nil)
@@ -169,6 +190,7 @@ func (h *Handler) ListCheckResults(w http.ResponseWriter, r *http.Request, check
 			At: x.At, Outcome: gen.CheckOutcome(x.Outcome), Reason: reasonAPI(x.Reason),
 			LatencyMs: x.LatencyMs, RttMinMs: x.RTTMinMs, RttMaxMs: x.RTTMaxMs, JitterMs: x.JitterMs,
 			LossPct: x.LossPct, ResolvedIp: x.ResolvedIP, DnsStale: x.DNSStale,
+			HttpStatus: x.HTTPStatus, TlsCertExpiresAt: x.TLSCertExpiresAt,
 		}
 	}
 	httpserver.WriteJSON(w, http.StatusOK, out)

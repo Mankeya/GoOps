@@ -34,6 +34,9 @@ type Result struct {
 	LossPct    *float64
 	ResolvedIP *string
 	DNSStale   bool
+	// HTTPStatus and TLSCertExpiresAt are set for http results (ADR 0020).
+	HTTPStatus       *int
+	TLSCertExpiresAt *time.Time
 }
 
 // Rollup is one hour of results (check_results_hourly).

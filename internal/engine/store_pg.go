@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Mankeya/goops/internal/checks"
 	"github.com/Mankeya/goops/internal/platform/db"
 	"github.com/Mankeya/goops/internal/platform/id"
 )
@@ -34,7 +35,8 @@ func (s *PgStore) Load(ctx context.Context) (Snapshot, error) {
 	var snap Snapshot
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT c.id, c.device_id, c.type, c.port, c.echoes, c.interval_seconds, c.timeout_seconds,
+			SELECT c.id, c.device_id, c.type, c.port, c.echoes, c.scheme, c.path, c.tls_verify, c.status_min,
+			       c.status_max, c.interval_seconds, c.timeout_seconds,
 			       c.fail_threshold, c.recover_threshold, c.enabled, d.host,
 			       s.status, s.reason, s.since, s.fail_streak, s.ok_streak, s.error_streak, s.streak_started_at,
 			       s.last_result_at, s.last_outcome, s.last_latency_ms, s.resolved_ip, s.resolved_at,
@@ -67,15 +69,18 @@ func (s *PgStore) Load(ctx context.Context) (Snapshot, error) {
 
 func scanCheck(r pgx.CollectableRow) (CheckConfig, error) {
 	var (
-		c                                 CheckConfig
-		port, echoes                      *int
-		interval, timeout                 int
-		reason, lastOutcome               *string
-		streakStart, lastResult, resolved *time.Time
-		ip                                *netip.Addr
-		m                                 = &c.State
+		c                                  CheckConfig
+		port, echoes, statusMin, statusMax *int
+		scheme, path                       *string
+		tlsVerify                          *bool
+		interval, timeout                  int
+		reason, lastOutcome                *string
+		streakStart, lastResult, resolved  *time.Time
+		ip                                 *netip.Addr
+		m                                  = &c.State
 	)
-	err := r.Scan(&c.ID, &c.DeviceID, &c.Type, &port, &echoes, &interval, &timeout,
+	err := r.Scan(&c.ID, &c.DeviceID, &c.Type, &port, &echoes, &scheme, &path, &tlsVerify, &statusMin, &statusMax,
+		&interval, &timeout,
 		&c.Thresholds.Fail, &c.Thresholds.Recover, &c.Enabled, &c.Host,
 		&m.Status, &reason, &m.Since, &m.FailStreak, &m.OkStreak, &m.ErrorStreak, &streakStart,
 		&lastResult, &lastOutcome, &m.LastLatencyMs, &ip, &resolved, &m.Flapping, &m.RecentTransitions)
@@ -83,6 +88,10 @@ func scanCheck(r pgx.CollectableRow) (CheckConfig, error) {
 		return CheckConfig{}, err
 	}
 	c.Port, c.Echoes = deref(port), deref(echoes)
+	c.HTTP = checks.HTTPSpec{
+		Scheme: deref(scheme), Path: deref(path), TLSVerify: deref(tlsVerify),
+		StatusMin: deref(statusMin), StatusMax: deref(statusMax),
+	}
 	c.Interval, c.Timeout = time.Duration(interval)*time.Second, time.Duration(timeout)*time.Second
 	m.Reason, m.LastOutcome = deref(reason), deref(lastOutcome)
 	m.Since = m.Since.UTC()
@@ -236,11 +245,11 @@ func copyResults(ctx context.Context, tx pgx.Tx, b Batch) error {
 			addr = r.Address
 		}
 		rows[i] = []any{r.CheckID, r.At, r.Outcome, nullString(r.Reason), r.LatencyMs, r.RTTMinMs, r.RTTMaxMs,
-			r.JitterMs, r.LossPct, addr, r.Resolution == ResolvedStale}
+			r.JitterMs, r.LossPct, addr, r.Resolution == ResolvedStale, r.HTTPStatus, r.TLSCertExpiresAt}
 	}
 	_, err := tx.CopyFrom(ctx, pgx.Identifier{"check_results"}, []string{
 		"check_id", "ts", "outcome", "reason", "latency_ms", "rtt_min_ms", "rtt_max_ms",
-		"jitter_ms", "loss_pct", "resolved_ip", "dns_stale"}, pgx.CopyFromRows(rows))
+		"jitter_ms", "loss_pct", "resolved_ip", "dns_stale", "http_status", "tls_cert_expires_at"}, pgx.CopyFromRows(rows))
 	if err != nil {
 		return fmt.Errorf("engine: copy results: %w", err)
 	}

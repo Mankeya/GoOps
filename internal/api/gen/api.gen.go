@@ -64,6 +64,7 @@ func (e CheckOutcome) Valid() bool {
 const (
 	CheckReasonDns             CheckReason = "dns"
 	CheckReasonDnsUnavailable  CheckReason = "dns_unavailable"
+	CheckReasonHttpStatus      CheckReason = "http_status"
 	CheckReasonIcmpUnavailable CheckReason = "icmp_unavailable"
 	CheckReasonNoReply         CheckReason = "no_reply"
 	CheckReasonOther           CheckReason = "other"
@@ -73,6 +74,7 @@ const (
 	CheckReasonStale           CheckReason = "stale"
 	CheckReasonTargetDenied    CheckReason = "target_denied"
 	CheckReasonTimeout         CheckReason = "timeout"
+	CheckReasonTls             CheckReason = "tls"
 	CheckReasonUnreachable     CheckReason = "unreachable"
 )
 
@@ -82,6 +84,8 @@ func (e CheckReason) Valid() bool {
 	case CheckReasonDns:
 		return true
 	case CheckReasonDnsUnavailable:
+		return true
+	case CheckReasonHttpStatus:
 		return true
 	case CheckReasonIcmpUnavailable:
 		return true
@@ -100,6 +104,8 @@ func (e CheckReason) Valid() bool {
 	case CheckReasonTargetDenied:
 		return true
 	case CheckReasonTimeout:
+		return true
+	case CheckReasonTls:
 		return true
 	case CheckReasonUnreachable:
 		return true
@@ -131,6 +137,7 @@ func (e CheckStatus) Valid() bool {
 
 // Defines values for CheckType.
 const (
+	CheckTypeHttp CheckType = "http"
 	CheckTypeIcmp CheckType = "icmp"
 	CheckTypeTcp  CheckType = "tcp"
 )
@@ -138,6 +145,8 @@ const (
 // Valid indicates whether the value is a known member of the CheckType enum.
 func (e CheckType) Valid() bool {
 	switch e {
+	case CheckTypeHttp:
+		return true
 	case CheckTypeIcmp:
 		return true
 	case CheckTypeTcp:
@@ -231,6 +240,24 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for HttpScheme.
+const (
+	HttpSchemeHttp  HttpScheme = "http"
+	HttpSchemeHttps HttpScheme = "https"
+)
+
+// Valid indicates whether the value is a known member of the HttpScheme enum.
+func (e HttpScheme) Valid() bool {
+	switch e {
+	case HttpSchemeHttp:
+		return true
+	case HttpSchemeHttps:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProbeBreakerDependency.
 const (
 	ProbeBreakerDependencyDns  ProbeBreakerDependency = "dns"
@@ -281,6 +308,16 @@ type Check struct {
 	Echoes  *int `json:"echoes,omitempty"`
 	Enabled bool `json:"enabled"`
 
+	// ExpectedStatusMax Highest status code that counts as ok (http only)
+	//
+	// Example: 399
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin Lowest status code that counts as ok (http only)
+	//
+	// Example: 200
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+
 	// FailThreshold Consecutive fail/timeout results that confirm down
 	//
 	// Example: 3
@@ -290,7 +327,12 @@ type Check struct {
 	// IntervalSeconds Example: 60
 	IntervalSeconds int `json:"intervalSeconds"`
 
-	// Port TCP port (tcp only)
+	// Path Request path and optional query (http only)
+	//
+	// Example: /health
+	Path *string `json:"path,omitempty"`
+
+	// Port TCP port (tcp and http)
 	//
 	// Example: 443
 	Port *int `json:"port,omitempty"`
@@ -298,35 +340,54 @@ type Check struct {
 	// RecoverThreshold Consecutive ok results that confirm up again
 	//
 	// Example: 2
-	RecoverThreshold int `json:"recoverThreshold"`
+	RecoverThreshold int         `json:"recoverThreshold"`
+	Scheme           *HttpScheme `json:"scheme,omitempty"`
 
 	// State Current confirmed state, written by the Monitor Engine. A check without a result for
 	// 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
 	State CheckState `json:"state"`
 
 	// TimeoutSeconds Example: 5
-	TimeoutSeconds int       `json:"timeoutSeconds"`
-	Type           CheckType `json:"type"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	TimeoutSeconds int `json:"timeoutSeconds"`
+
+	// TlsVerify Certificate chain and name are verified (https only, ADR 0020)
+	TlsVerify *bool     `json:"tlsVerify,omitempty"`
+	Type      CheckType `json:"type"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // CheckCreate defines model for CheckCreate.
 type CheckCreate struct {
 	// Echoes icmp only; (echoes - 1) x 200 ms must be lower than the timeout
-	Echoes        *int  `json:"echoes,omitempty"`
-	Enabled       *bool `json:"enabled,omitempty"`
-	FailThreshold *int  `json:"failThreshold,omitempty"`
+	Echoes  *int  `json:"echoes,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// ExpectedStatusMax http only; highest status that counts as ok (3xx is not followed). Default 399
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin http only; lowest status that counts as ok. Default 200
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+	FailThreshold     *int `json:"failThreshold,omitempty"`
 
 	// IntervalSeconds Default copied from the device
 	IntervalSeconds *int `json:"intervalSeconds,omitempty"`
 
-	// Port Required for tcp, not allowed for icmp
+	// Path http only; request path and optional query, printable ASCII without spaces or '#'. Default /
+	Path *string `json:"path,omitempty"`
+
+	// Port Required for tcp; for http defaults to 80 or 443 from the scheme; not allowed for icmp
 	Port             *int `json:"port,omitempty"`
 	RecoverThreshold *int `json:"recoverThreshold,omitempty"`
 
+	// Scheme Required for http, not allowed otherwise
+	Scheme *HttpScheme `json:"scheme,omitempty"`
+
 	// TimeoutSeconds Must be lower than intervalSeconds; default copied from the device
-	TimeoutSeconds *int      `json:"timeoutSeconds,omitempty"`
-	Type           CheckType `json:"type"`
+	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
+
+	// TlsVerify https only; false skips certificate verification (self-signed device web UIs). Default true
+	TlsVerify *bool     `json:"tlsVerify,omitempty"`
+	Type      CheckType `json:"type"`
 }
 
 // CheckList defines model for CheckList.
@@ -348,10 +409,15 @@ type CheckResult struct {
 	// DnsStale The resolver failed and the last good address (up to 24 h old) was used (ADR 0019)
 	DnsStale bool `json:"dnsStale"`
 
+	// HttpStatus Response status code (http)
+	//
+	// Example: 200
+	HttpStatus *int `json:"httpStatus"`
+
 	// JitterMs Mean absolute difference of consecutive RTTs (icmp, 2 or more replies)
 	JitterMs *float64 `json:"jitterMs"`
 
-	// LatencyMs Connect time (tcp) or average RTT (icmp)
+	// LatencyMs Connect time (tcp), average RTT (icmp) or time to response headers (http)
 	LatencyMs *float64 `json:"latencyMs"`
 
 	// LossPct Lost echoes in percent (icmp)
@@ -365,6 +431,9 @@ type CheckResult struct {
 	ResolvedIp *string  `json:"resolvedIp"`
 	RttMaxMs   *float64 `json:"rttMaxMs"`
 	RttMinMs   *float64 `json:"rttMinMs"`
+
+	// TlsCertExpiresAt Expiry of the server certificate (https), also when verification failed or is off
+	TlsCertExpiresAt *time.Time `json:"tlsCertExpiresAt"`
 }
 
 // CheckResultList defines model for CheckResultList.
@@ -402,7 +471,7 @@ type CheckState struct {
 	LastOutcome  *CheckOutcome `json:"lastOutcome"`
 	LastResultAt *time.Time    `json:"lastResultAt"`
 
-	// LatencyMs Connect time (tcp) or average RTT (icmp) of the last result
+	// LatencyMs Connect time (tcp), average RTT (icmp) or time to response headers (http) of the last result
 	LatencyMs *float64     `json:"latencyMs"`
 	Reason    *CheckReason `json:"reason"`
 
@@ -433,13 +502,28 @@ type CheckType string
 
 // CheckUpdate defines model for CheckUpdate.
 type CheckUpdate struct {
-	Echoes           *int  `json:"echoes,omitempty"`
-	Enabled          *bool `json:"enabled,omitempty"`
-	FailThreshold    *int  `json:"failThreshold,omitempty"`
-	IntervalSeconds  *int  `json:"intervalSeconds,omitempty"`
-	Port             *int  `json:"port,omitempty"`
-	RecoverThreshold *int  `json:"recoverThreshold,omitempty"`
-	TimeoutSeconds   *int  `json:"timeoutSeconds,omitempty"`
+	Echoes  *int  `json:"echoes,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// ExpectedStatusMax http only
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin http only
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+	FailThreshold     *int `json:"failThreshold,omitempty"`
+	IntervalSeconds   *int `json:"intervalSeconds,omitempty"`
+
+	// Path http only
+	Path             *string `json:"path,omitempty"`
+	Port             *int    `json:"port,omitempty"`
+	RecoverThreshold *int    `json:"recoverThreshold,omitempty"`
+
+	// Scheme http only; the port is kept
+	Scheme         *HttpScheme `json:"scheme,omitempty"`
+	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"`
+
+	// TlsVerify https only
+	TlsVerify *bool `json:"tlsVerify,omitempty"`
 }
 
 // Device defines model for Device.
@@ -541,6 +625,9 @@ type Health struct {
 
 // HealthStatus Example: up
 type HealthStatus string
+
+// HttpScheme defines model for HttpScheme.
+type HttpScheme string
 
 // Network defines model for Network.
 type Network struct {

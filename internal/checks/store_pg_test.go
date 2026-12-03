@@ -133,6 +133,85 @@ func TestPgStore_CRUD(t *testing.T) {
 	})
 }
 
+func newHTTPCheck(deviceID uuid.UUID, port int, path string) Check {
+	c := newCheck(deviceID, TypeHTTP, port, 60)
+	c.HTTP = HTTPSpec{Scheme: SchemeHTTPS, Path: path, TLSVerify: true, StatusMin: 200, StatusMax: 399}
+	return c
+}
+
+func TestPgStore_HTTPChecks(t *testing.T) {
+	pool := dbtest.New(t)
+	st := NewPgStore(pool)
+	ctx := context.Background()
+	dev := insertDevice(t, pool, "app.example")
+
+	c := newHTTPCheck(dev, 443, "/health?full=1")
+	if err := st.Insert(ctx, c); err != nil {
+		t.Fatalf("Insert() error = %v", err)
+	}
+	got, err := st.Get(ctx, c.ID)
+	if err != nil || got.HTTP != c.HTTP || got.Port != 443 || got.Echoes != 0 {
+		t.Fatalf("Get() = %+v, %v; want %+v", got, err, c.HTTP)
+	}
+
+	t.Run("several paths per port, one check per path", func(t *testing.T) {
+		if err := st.Insert(ctx, newHTTPCheck(dev, 443, "/ready")); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Insert(ctx, newHTTPCheck(dev, 443, "/health?full=1")); !errors.Is(err, ErrDuplicate) {
+			t.Fatalf("error = %v, want ErrDuplicate", err)
+		}
+		// tcp and http on the same port are different checks.
+		if err := st.Insert(ctx, newCheck(dev, TypeTCP, 443, 60)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("update writes the http fields", func(t *testing.T) {
+		u := got
+		u.HTTP = HTTPSpec{Scheme: SchemeHTTPS, Path: "/status", TLSVerify: false, StatusMin: 200, StatusMax: 204}
+		u.UpdatedAt = u.UpdatedAt.Add(time.Second)
+		if err := st.Update(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		after, _ := st.Get(ctx, c.ID)
+		if after.HTTP != u.HTTP {
+			t.Fatalf("after update = %+v, want %+v", after.HTTP, u.HTTP)
+		}
+	})
+	t.Run("constraints back the service rules", func(t *testing.T) {
+		bad := []func(c *Check){
+			func(c *Check) { c.HTTP.Scheme = "ftp" },
+			func(c *Check) { c.HTTP.Path = "health" },
+			func(c *Check) { c.HTTP.StatusMin, c.HTTP.StatusMax = 300, 200 },
+			func(c *Check) { c.HTTP.StatusMax = 600 },
+			func(c *Check) { c.Port = 0 },
+		}
+		for i, mutate := range bad {
+			b := newHTTPCheck(dev, 8443, "/bad")
+			mutate(&b)
+			if err := st.Insert(ctx, b); err == nil {
+				t.Fatalf("invalid http check %d was stored: %+v", i, b)
+			}
+		}
+		// A CHECK passes on NULL: these rows have only NULLs where a value is
+		// required (regression: the 0006 port and echoes rules let them in).
+		for name, insert := range map[string]string{
+			"tcp check with a path": `INSERT INTO checks (id, device_id, type, port, interval_seconds, timeout_seconds, path)
+				VALUES ($1, $2, 'tcp', 8080, 60, 5, '/')`,
+			"tcp check without port": `INSERT INTO checks (id, device_id, type, interval_seconds, timeout_seconds)
+				VALUES ($1, $2, 'tcp', 60, 5)`,
+			"icmp check without echoes": `INSERT INTO checks (id, device_id, type, interval_seconds, timeout_seconds)
+				VALUES ($1, $2, 'icmp', 60, 5)`,
+			"http check without status range": `INSERT INTO checks (id, device_id, type, port, interval_seconds, timeout_seconds,
+				scheme, path, tls_verify) VALUES ($1, $2, 'http', 9000, 60, 5, 'http', '/', true)`,
+		} {
+			if _, err := pool.Exec(ctx, insert, id.New(), dev); err == nil {
+				t.Fatalf("%s was stored", name)
+			}
+		}
+	})
+}
+
 func TestPgStore_Limits(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := context.Background()

@@ -30,6 +30,7 @@ type Job struct {
 	Host     string
 	Port     int
 	Echoes   int
+	HTTP     checks.HTTPSpec
 	Timeout  time.Duration
 	// CachedIP is the last good resolution of Host and when it was made
 	// (serve-stale DNS, ADR 0019); invalid when none.
@@ -57,18 +58,21 @@ const (
 // Result is the outcome of one run. Probers never return errors: every
 // failure is an outcome with a reason (ADR 0017).
 type Result struct {
-	CheckID    uuid.UUID
-	At         time.Time
-	Outcome    string
-	Reason     string
-	LatencyMs  *float64
-	RTTMinMs   *float64
-	RTTMaxMs   *float64
-	JitterMs   *float64
-	LossPct    *float64
-	Address    netip.Addr
-	Resolution Resolution
-	Duration   time.Duration
+	CheckID   uuid.UUID
+	At        time.Time
+	Outcome   string
+	Reason    string
+	LatencyMs *float64
+	RTTMinMs  *float64
+	RTTMaxMs  *float64
+	JitterMs  *float64
+	LossPct   *float64
+	// HTTPStatus and TLSCertExpiresAt are measured by http checks (ADR 0020).
+	HTTPStatus       *int
+	TLSCertExpiresAt *time.Time
+	Address          netip.Addr
+	Resolution       Resolution
+	Duration         time.Duration
 }
 
 // Prober runs one job within ctx (bounded by the check timeout).
@@ -85,6 +89,7 @@ type CheckConfig struct {
 	Host       string
 	Port       int
 	Echoes     int
+	HTTP       checks.HTTPSpec
 	Interval   time.Duration
 	Timeout    time.Duration
 	Thresholds checks.Thresholds

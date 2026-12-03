@@ -42,6 +42,12 @@ func TestHandler_StatusCodes(t *testing.T) {
 		{"create duplicate", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"icmp"}`, 409, "check.duplicate"},
 		{"create unknown field", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"icmp","state":{}}`, 400, "request.malformed"},
 		{"create invalid", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"tcp"}`, 400, "validation.failed"},
+		{"create http ok", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"http","scheme":"https","path":"/health"}`, 201, ""},
+		{"create http other path", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"http","scheme":"https","path":"/ready"}`, 201, ""},
+		{"create http duplicate", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"http","scheme":"https","path":"/health"}`, 409, "check.duplicate"},
+		{"create http without scheme", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"http"}`, 400, "validation.failed"},
+		{"create http bad scheme", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"http","scheme":"ftp"}`, 400, "validation.failed"},
+		{"create tcp with path", principal.RoleAdmin, onDevice(testDevice.ID), `{"type":"tcp","port":8080,"path":"/"}`, 400, "validation.failed"},
 		{"create unknown device", principal.RoleAdmin, onDevice(uuid.New()), `{"type":"icmp"}`, 404, "device.not_found"},
 		{"create denied target", principal.RoleAdmin, onDevice(deniedDevice.ID), `{"type":"icmp"}`, 422, "check.target_denied"},
 		{"create as user", principal.RoleUser, onDevice(testDevice.ID), `{"type":"tcp","port":80}`, 403, "auth.forbidden"},
@@ -153,6 +159,56 @@ func TestHandler_CreateResponse(t *testing.T) {
 	}
 }
 
+func TestHandler_HTTPCheckBody(t *testing.T) {
+	t.Parallel()
+	svc, _, _ := newService()
+	h := NewHandler(svc)
+	create := func(body string) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r = r.WithContext(principal.With(r.Context(), principal.Principal{UserID: uuid.New(), Role: principal.RoleAdmin}))
+		rec := httptest.NewRecorder()
+		h.CreateDeviceCheck(rec, r, testDevice.ID)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	https := create(`{"type":"http","scheme":"https","tlsVerify":false}`)
+	want := map[string]any{
+		"scheme": "https", "port": float64(443), "path": "/", "tlsVerify": false,
+		"expectedStatusMin": float64(200), "expectedStatusMax": float64(399),
+	}
+	for k, v := range want {
+		if https[k] != v {
+			t.Fatalf("https %s = %v, want %v", k, https[k], v)
+		}
+	}
+	if _, ok := https["echoes"]; ok {
+		t.Fatal("http check must not carry echoes")
+	}
+
+	plain := create(`{"type":"http","scheme":"http","port":8080,"path":"/status","expectedStatusMax":299}`)
+	if plain["port"] != float64(8080) || plain["path"] != "/status" || plain["expectedStatusMax"] != float64(299) {
+		t.Fatalf("http = %v", plain)
+	}
+	if _, ok := plain["tlsVerify"]; ok {
+		t.Fatal("plain http check must not carry tlsVerify")
+	}
+	tcp := create(`{"type":"tcp","port":22}`)
+	for _, k := range []string{"scheme", "path", "tlsVerify", "expectedStatusMin", "expectedStatusMax"} {
+		if _, ok := tcp[k]; ok {
+			t.Fatalf("tcp check must not carry %s", k)
+		}
+	}
+}
+
 func TestHandler_ResultsBody(t *testing.T) {
 	t.Parallel()
 	svc, st, _ := newService()
@@ -180,7 +236,7 @@ func TestHandler_ResultsBody(t *testing.T) {
 	// Explicit nulls for unmeasured metrics, as the contract requires.
 	var raw map[string][]map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &raw)
-	for _, k := range []string{"reason", "rttMinMs", "rttMaxMs", "jitterMs", "lossPct"} {
+	for _, k := range []string{"reason", "rttMinMs", "rttMaxMs", "jitterMs", "lossPct", "httpStatus", "tlsCertExpiresAt"} {
 		if v, ok := raw["items"][0][k]; !ok || v != nil {
 			t.Fatalf("%s = %v (present %v), want explicit null", k, v, ok)
 		}

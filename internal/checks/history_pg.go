@@ -14,7 +14,7 @@ import (
 func (s *PgStore) Results(ctx context.Context, checkID uuid.UUID, from, to time.Time, limit int) ([]Result, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT ts, outcome, reason, latency_ms, rtt_min_ms, rtt_max_ms, jitter_ms, loss_pct,
-		       host(resolved_ip), dns_stale
+		       host(resolved_ip), dns_stale, http_status, tls_cert_expires_at
 		FROM check_results
 		WHERE check_id = $1 AND ts >= $2 AND ts < $3
 		ORDER BY ts DESC
@@ -25,8 +25,12 @@ func (s *PgStore) Results(ctx context.Context, checkID uuid.UUID, from, to time.
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Result, error) {
 		var x Result
 		err := r.Scan(&x.At, &x.Outcome, &x.Reason, &x.LatencyMs, &x.RTTMinMs, &x.RTTMaxMs, &x.JitterMs, &x.LossPct,
-			&x.ResolvedIP, &x.DNSStale)
+			&x.ResolvedIP, &x.DNSStale, &x.HTTPStatus, &x.TLSCertExpiresAt)
 		x.At = x.At.UTC()
+		if x.TLSCertExpiresAt != nil {
+			t := x.TLSCertExpiresAt.UTC()
+			x.TLSCertExpiresAt = &t
+		}
 		return x, err
 	})
 	if err != nil {

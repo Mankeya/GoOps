@@ -7,8 +7,7 @@ Unified Network Management Platform: monitor devices, services and metrics acros
 | Feature | Status |
 |---|---|
 | Device registration and management, networks (sites), authentication | Done (v0.1) |
-| ICMP / TCP monitoring: state, history, hourly rollups | Done (v0.2, unreleased) |
-| HTTP/HTTPS availability checks | Planned (v0.2) |
+| ICMP / TCP / HTTP(S) monitoring: state, history, hourly rollups | Done (v0.2, unreleased) |
 | Dashboard (Flutter Web) | Planned (v0.3) |
 | Desktop and mobile apps | Planned (v0.4) |
 | Go agent (CPU, RAM, disk, services) | Planned (v0.5) |
@@ -58,6 +57,7 @@ curl -s "${J[@]}" -X POST $B/api/v1/devices \
 curl -s "${J[@]}" "$B/api/v1/devices?limit=50"
 # Monitor it (any device id from above); state, results and transitions follow.
 curl -s "${J[@]}" -X POST $B/api/v1/devices/$DEVICE_ID/checks -d '{"type":"tcp","port":22,"intervalSeconds":30}'
+curl -s "${J[@]}" -X POST $B/api/v1/devices/$DEVICE_ID/checks -d '{"type":"http","scheme":"https","path":"/health"}'
 curl -s "${J[@]}" "$B/api/v1/checks/$CHECK_ID/results"
 curl -s "${J[@]}" "$B/api/v1/probe"
 ```
@@ -87,7 +87,7 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 
 ## Limitations
 
-- No UI yet (v0.3): status and history are available through the API only. No alerts or incidents yet (v0.7).
+- No UI yet (v0.3): status and history are available through the API only. No alerts or incidents yet (v0.7). HTTP checks do not follow redirects, match body keywords or alert on certificate expiry yet (ADR 0020).
 - Probes run from the server only (agents and remote probes come in v0.5/v0.6), so the firewall must let the server reach every target: see [docs/runbooks/probe-network.md](docs/runbooks/probe-network.md).
 - One admin from bootstrap registration; user management comes later. Rate limits are in-memory (single instance).
 - An access token stays valid up to 15 minutes after logout (stateless JWT trade-off).

@@ -45,7 +45,7 @@ func (s *Service) Create(ctx context.Context, deviceID uuid.UUID, in CreateInput
 		return Check{}, err
 	}
 	c := in.build(d)
-	if err := c.validate(in.Port != nil, in.Echoes != nil); err != nil {
+	if err := c.validate(in.present()); err != nil {
 		return Check{}, err
 	}
 	if err := s.checkTarget(d); err != nil {
@@ -107,7 +107,7 @@ func (s *Service) Update(ctx context.Context, checkID uuid.UUID, in UpdateInput)
 		return Check{}, err
 	}
 	c := in.apply(cur)
-	if err := c.validate(in.Port != nil, in.Echoes != nil); err != nil {
+	if err := c.validate(in.present()); err != nil {
 		return Check{}, err
 	}
 	if in.Enabled != nil && *in.Enabled && !cur.Enabled {

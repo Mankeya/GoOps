@@ -933,7 +933,11 @@ components:
           nullable: true
     CheckType:
       type: string
-      enum: [icmp, tcp]
+      enum: [icmp, tcp, http]
+    HttpScheme:
+      type: string
+      enum: [http, https]
+      x-enum-varnames: [HttpSchemeHttp, HttpSchemeHttps]
     CheckStatus:
       type: string
       enum: [up, down, unknown]
@@ -943,7 +947,7 @@ components:
     CheckReason:
       type: string
       description: Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
-      enum: [no_reply, refused, unreachable, timeout, dns, dns_unavailable, icmp_unavailable, target_denied, probe_error, probe_degraded, stale, other]
+      enum: [no_reply, refused, unreachable, timeout, dns, dns_unavailable, icmp_unavailable, target_denied, probe_error, probe_degraded, stale, http_status, tls, other]
     CheckState:
       type: object
       description: |
@@ -973,7 +977,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Connect time (tcp) or average RTT (icmp) of the last result
+          description: Connect time (tcp), average RTT (icmp) or time to response headers (http) of the last result
         flapping:
           type: boolean
     Check:
@@ -990,12 +994,29 @@ components:
           $ref: '#/components/schemas/CheckType'
         port:
           type: integer
-          description: TCP port (tcp only)
+          description: TCP port (tcp and http)
           example: 443
         echoes:
           type: integer
           description: Echo requests per run (icmp only)
           example: 3
+        scheme:
+          $ref: '#/components/schemas/HttpScheme'
+        path:
+          type: string
+          description: Request path and optional query (http only)
+          example: /health
+        tlsVerify:
+          type: boolean
+          description: Certificate chain and name are verified (https only, ADR 0020)
+        expectedStatusMin:
+          type: integer
+          description: Lowest status code that counts as ok (http only)
+          example: 200
+        expectedStatusMax:
+          type: integer
+          description: Highest status code that counts as ok (http only)
+          example: 399
         intervalSeconds:
           type: integer
           example: 60
@@ -1031,13 +1052,36 @@ components:
           type: integer
           minimum: 1
           maximum: 65535
-          description: Required for tcp, not allowed for icmp
+          description: Required for tcp; for http defaults to 80 or 443 from the scheme; not allowed for icmp
         echoes:
           type: integer
           minimum: 1
           maximum: 10
           default: 3
           description: icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+        scheme:
+          allOf:
+            - $ref: '#/components/schemas/HttpScheme'
+          description: Required for http, not allowed otherwise
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^/[!-"$-~]*$'
+          description: http only; request path and optional query, printable ASCII without spaces or '#'. Default /
+        tlsVerify:
+          type: boolean
+          description: https only; false skips certificate verification (self-signed device web UIs). Default true
+        expectedStatusMin:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only; lowest status that counts as ok. Default 200
+        expectedStatusMax:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only; highest status that counts as ok (3xx is not followed). Default 399
         intervalSeconds:
           type: integer
           minimum: 10
@@ -1074,6 +1118,29 @@ components:
           type: integer
           minimum: 1
           maximum: 10
+        scheme:
+          allOf:
+            - $ref: '#/components/schemas/HttpScheme'
+          description: http only; the port is kept
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^/[!-"$-~]*$'
+          description: http only
+        tlsVerify:
+          type: boolean
+          description: https only
+        expectedStatusMin:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only
+        expectedStatusMax:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only
         intervalSeconds:
           type: integer
           minimum: 10
@@ -1106,7 +1173,7 @@ components:
     CheckResult:
       type: object
       description: One probe run (ADR 0017). Metrics are null when the run did not measure them.
-      required: [at, outcome, reason, latencyMs, rttMinMs, rttMaxMs, jitterMs, lossPct, resolvedIp, dnsStale]
+      required: [at, outcome, reason, latencyMs, rttMinMs, rttMaxMs, jitterMs, lossPct, resolvedIp, dnsStale, httpStatus, tlsCertExpiresAt]
       properties:
         at:
           type: string
@@ -1121,7 +1188,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Connect time (tcp) or average RTT (icmp)
+          description: Connect time (tcp), average RTT (icmp) or time to response headers (http)
         rttMinMs:
           type: number
           format: double
@@ -1148,6 +1215,16 @@ components:
         dnsStale:
           type: boolean
           description: The resolver failed and the last good address (up to 24 h old) was used (ADR 0019)
+        httpStatus:
+          type: integer
+          nullable: true
+          description: Response status code (http)
+          example: 200
+        tlsCertExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Expiry of the server certificate (https), also when verification failed or is off
     CheckResultList:
       type: object
       required: [items, nextCursor]

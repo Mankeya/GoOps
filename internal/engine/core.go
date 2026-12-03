@@ -125,7 +125,7 @@ func (c *core) dispatch(now time.Time) {
 		}
 		job := Job{
 			CheckID: id, DeviceID: r.cfg.DeviceID, Type: r.cfg.Type, Host: r.cfg.Host, Port: r.cfg.Port,
-			Echoes: r.cfg.Echoes, Timeout: r.cfg.Timeout, CachedIP: r.state.ResolvedIP, CachedAt: r.state.ResolvedAt,
+			Echoes: r.cfg.Echoes, HTTP: r.cfg.HTTP, Timeout: r.cfg.Timeout, CachedIP: r.state.ResolvedIP, CachedAt: r.state.ResolvedAt,
 		}
 		select {
 		case c.jobs <- job:

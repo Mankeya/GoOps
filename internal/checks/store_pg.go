@@ -29,7 +29,8 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore {
 	return &PgStore{pool: pool, maxPerDevice: MaxPerDevice, maxLoad: MaxResultsPerSecond}
 }
 
-const columns = `c.id, c.device_id, c.type, c.port, c.echoes, c.interval_seconds, c.timeout_seconds,
+const columns = `c.id, c.device_id, c.type, c.port, c.echoes, c.scheme, c.path, c.tls_verify, c.status_min, c.status_max,
+	c.interval_seconds, c.timeout_seconds,
 	c.fail_threshold, c.recover_threshold, c.enabled, c.created_at, c.updated_at,
 	s.status, s.reason, s.since, s.last_result_at, s.last_outcome, s.last_latency_ms, s.flapping`
 
@@ -37,8 +38,11 @@ const fromChecks = ` FROM checks c JOIN check_state s ON s.check_id = c.id`
 
 func scan(row pgx.Row) (Check, error) {
 	var c Check
-	var port, echoes *int
-	err := row.Scan(&c.ID, &c.DeviceID, &c.Type, &port, &echoes, &c.IntervalSeconds, &c.TimeoutSeconds,
+	var port, echoes, statusMin, statusMax *int
+	var scheme, path *string
+	var tlsVerify *bool
+	err := row.Scan(&c.ID, &c.DeviceID, &c.Type, &port, &echoes, &scheme, &path, &tlsVerify, &statusMin, &statusMax,
+		&c.IntervalSeconds, &c.TimeoutSeconds,
 		&c.FailThreshold, &c.RecoverThreshold, &c.Enabled, &c.CreatedAt, &c.UpdatedAt,
 		&c.State.Status, &c.State.Reason, &c.State.Since, &c.State.LastResultAt, &c.State.LastOutcome,
 		&c.State.LatencyMs, &c.State.Flapping)
@@ -50,6 +54,9 @@ func scan(row pgx.Row) (Check, error) {
 	}
 	if echoes != nil {
 		c.Echoes = *echoes
+	}
+	if scheme != nil && path != nil && tlsVerify != nil && statusMin != nil && statusMax != nil {
+		c.HTTP = HTTPSpec{Scheme: *scheme, Path: *path, TLSVerify: *tlsVerify, StatusMin: *statusMin, StatusMax: *statusMax}
 	}
 	c.CreatedAt, c.UpdatedAt, c.State.Since = c.CreatedAt.UTC(), c.UpdatedAt.UTC(), c.State.Since.UTC()
 	if c.State.LastResultAt != nil {
@@ -67,9 +74,19 @@ func nullable(v int) *int {
 	return &v
 }
 
+// httpArgs returns the http columns of c in table order: all NULL for other
+// types (the checks_http_check constraint requires it).
+func httpArgs(c Check) []any {
+	if c.Type != TypeHTTP {
+		return []any{nil, nil, nil, nil, nil}
+	}
+	h := c.HTTP
+	return []any{h.Scheme, h.Path, h.TLSVerify, h.StatusMin, h.StatusMax}
+}
+
 func mapConstraint(err error) error {
 	switch db.Constraint(err) {
-	case "checks_device_id_type_port_key":
+	case "checks_device_id_type_port_path_key":
 		return ErrDuplicate
 	case "checks_device_id_fkey":
 		return ErrDeviceNotFound
@@ -124,12 +141,13 @@ func (s *PgStore) Insert(ctx context.Context, c Check) error {
 		if over {
 			return ErrCapacityExceeded
 		}
+		args := append([]any{c.ID, c.DeviceID, c.Type, nullable(c.Port), nullable(c.Echoes), c.IntervalSeconds,
+			c.TimeoutSeconds, c.FailThreshold, c.RecoverThreshold, c.Enabled, c.CreatedAt, c.UpdatedAt}, httpArgs(c)...)
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO checks (id, device_id, type, port, echoes, interval_seconds, timeout_seconds,
-			                    fail_threshold, recover_threshold, enabled, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			c.ID, c.DeviceID, c.Type, nullable(c.Port), nullable(c.Echoes), c.IntervalSeconds, c.TimeoutSeconds,
-			c.FailThreshold, c.RecoverThreshold, c.Enabled, c.CreatedAt, c.UpdatedAt); err != nil {
+			                    fail_threshold, recover_threshold, enabled, created_at, updated_at,
+			                    scheme, path, tls_verify, status_min, status_max)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`, args...); err != nil {
 			return mapConstraint(err)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO check_state (check_id, status, since) VALUES ($1, $2, $3)`,
@@ -183,13 +201,14 @@ func (s *PgStore) Update(ctx context.Context, c Check) error {
 		if over {
 			return ErrCapacityExceeded
 		}
+		args := append([]any{c.ID, nullable(c.Port), nullable(c.Echoes), c.IntervalSeconds, c.TimeoutSeconds,
+			c.FailThreshold, c.RecoverThreshold, c.Enabled, c.UpdatedAt}, httpArgs(c)...)
 		tag, err := tx.Exec(ctx, `
 			UPDATE checks
 			SET port = $2, echoes = $3, interval_seconds = $4, timeout_seconds = $5,
-			    fail_threshold = $6, recover_threshold = $7, enabled = $8, updated_at = $9
-			WHERE id = $1`,
-			c.ID, nullable(c.Port), nullable(c.Echoes), c.IntervalSeconds, c.TimeoutSeconds,
-			c.FailThreshold, c.RecoverThreshold, c.Enabled, c.UpdatedAt)
+			    fail_threshold = $6, recover_threshold = $7, enabled = $8, updated_at = $9,
+			    scheme = $10, path = $11, tls_verify = $12, status_min = $13, status_max = $14
+			WHERE id = $1`, args...)
 		if err != nil {
 			return mapConstraint(err)
 		}

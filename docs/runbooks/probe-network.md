@@ -2,7 +2,7 @@
 
 Owner: project owner · Applies to: `goops-server` with the Monitor Engine (ADR 0016, 0017, 0018, 0019).
 
-The server probes ICMP and TCP from its own network position. A wrong firewall rule must show up as a probe alert, not as an outage: the breakers of ADR 0019 hold state and then mark affected checks `unknown` (never `down`). The firewall is still the primary control.
+The server probes ICMP, TCP and HTTP(S) from its own network position. A wrong firewall rule must show up as a probe alert, not as an outage: the breakers of ADR 0019 hold state and then mark affected checks `unknown` (never `down`). The firewall is still the primary control.
 
 ## Firewall rules the probe needs
 
@@ -11,6 +11,7 @@ The server probes ICMP and TCP from its own network position. A wrong firewall r
 | server -> monitored networks | ICMP echo request (type 8; ICMPv6 128) | every device with an `icmp` check | ICMP checks |
 | monitored networks -> server | ICMP echo reply (type 0; ICMPv6 129) | same | replies (stateful firewalls allow them with the request) |
 | server -> monitored networks | TCP to each port that a `tcp` check names | devices with `tcp` checks | TCP checks (connect and close; no payload) |
+| server -> monitored networks | TCP to each port that an `http` check names (default 80 or 443) | devices with `http` checks | HTTP checks (one GET to the device host; no proxy, so a forward proxy in between is not used) |
 | server -> resolver | 53/udp and 53/tcp | the server's DNS resolver | resolving device hostnames on every run |
 | server -> canaries | ICMP echo, DNS lookups | `GOOPS_PROBE_ICMP_CANARIES`, `GOOPS_PROBE_DNS_CANARIES` | breaker signals (recommended: 2 or more of each) |
 

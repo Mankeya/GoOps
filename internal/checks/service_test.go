@@ -30,7 +30,7 @@ func newFakeStore() *fakeStore { return &fakeStore{checks: map[uuid.UUID]Check{}
 
 func (f *fakeStore) duplicate(c Check) bool {
 	for _, o := range f.checks {
-		if o.ID != c.ID && o.DeviceID == c.DeviceID && o.Type == c.Type && o.Port == c.Port {
+		if o.ID != c.ID && o.DeviceID == c.DeviceID && o.Type == c.Type && o.Port == c.Port && o.HTTP.Path == c.HTTP.Path {
 			return true
 		}
 	}

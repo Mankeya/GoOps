@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/netip"
@@ -20,7 +21,7 @@ type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
-// Prober runs TCP and ICMP checks for the Monitor Engine. It resolves the
+// Prober runs TCP, ICMP and HTTP checks for the Monitor Engine. It resolves the
 // device host itself, applies the outbound policy to the resolved address
 // and hands only that IP literal to the probe, so DNS cannot change the
 // target between check and use (ADR 0016/0017).
@@ -31,7 +32,9 @@ type Prober struct {
 	// Dial connects to a TCP address; nil means a net.Dialer that re-checks
 	// the address with Policy before connecting.
 	Dial func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
-	Now  func() time.Time
+	// RootCAs verifies HTTPS certificates; nil means the system roots.
+	RootCAs *x509.CertPool
+	Now     func() time.Time
 }
 
 // Probe runs one job. It never fails: every problem is an outcome.
@@ -57,6 +60,8 @@ func (p *Prober) probe(ctx context.Context, j engine.Job, start time.Time) engin
 			r = p.tcp(ctx, netip.AddrPortFrom(addr, uint16(j.Port))) //nolint:gosec // port validated 1..65535
 		case checks.TypeICMP:
 			r = p.icmp(ctx, addr, j.Echoes)
+		case checks.TypeHTTP:
+			r = p.http(ctx, j, addr)
 		default:
 			r = engine.Result{Outcome: checks.OutcomeError, Reason: checks.ReasonProbeError}
 		}

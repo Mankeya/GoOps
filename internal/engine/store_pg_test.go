@@ -197,3 +197,57 @@ func TestPgStore_WriteAndLoad(t *testing.T) {
 		t.Fatalf("Write outside partitions = %v, want a no_partition error", err)
 	}
 }
+
+func TestPgStore_HTTPCheckAndResult(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	if _, err := db.EnsurePartitions(ctx, pool, db.RangeTable{Parent: "check_results", Period: db.Daily}, t0, 2); err != nil {
+		t.Fatal(err)
+	}
+	dev, _ := seed(t, pool, "app.example.com")
+	chk := id.New()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO checks (id, device_id, type, port, interval_seconds, timeout_seconds,
+		                    scheme, path, tls_verify, status_min, status_max)
+		VALUES ($1, $2, 'http', 8443, 30, 5, 'https', '/health', false, 200, 204)`, chk, dev); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO check_state (check_id, since) VALUES ($1, $2)`, chk, t0); err != nil {
+		t.Fatal(err)
+	}
+	s := NewPgStore(pool)
+	snap, err := s.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := checks.HTTPSpec{Scheme: checks.SchemeHTTPS, Path: "/health", TLSVerify: false, StatusMin: 200, StatusMax: 204}
+	for _, c := range snap.Checks {
+		if c.Type == checks.TypeHTTP && (c.HTTP != want || c.Port != 8443) {
+			t.Fatalf("loaded http check = port %d %+v, want 8443 %+v", c.Port, c.HTTP, want)
+		}
+		if c.Type == checks.TypeTCP && c.HTTP != (checks.HTTPSpec{}) {
+			t.Fatalf("tcp check has http fields %+v", c.HTTP)
+		}
+	}
+
+	lease, err := s.Lead(ctx, "test", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release(ctx, t0, true)
+	status, expiry := 503, t0.AddDate(0, 3, 0)
+	if err := lease.Write(ctx, Batch{Results: []Result{{
+		CheckID: chk, At: t0, Outcome: checks.OutcomeFail, Reason: checks.ReasonHTTPStatus,
+		HTTPStatus: &status, TLSCertExpiresAt: &expiry,
+	}}}); err != nil {
+		t.Fatalf("Write() = %v", err)
+	}
+	var gotStatus int
+	var gotExpiry time.Time
+	var reason string
+	if err := pool.QueryRow(ctx, `SELECT http_status, tls_cert_expires_at, reason FROM check_results WHERE check_id = $1`, chk).
+		Scan(&gotStatus, &gotExpiry, &reason); err != nil || gotStatus != status || !gotExpiry.Equal(expiry) || reason != checks.ReasonHTTPStatus {
+		t.Fatalf("stored = %d %s %s %v", gotStatus, gotExpiry, reason, err)
+	}
+}

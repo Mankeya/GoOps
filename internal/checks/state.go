@@ -14,7 +14,7 @@ const (
 	OutcomeError   = "error"
 )
 
-// Reasons of results and states (ADR 0017/0019; ReasonStale is in model.go).
+// Reasons of results and states (ADR 0017/0019/0020; ReasonStale is in model.go).
 const (
 	ReasonNoReply         = "no_reply"
 	ReasonRefused         = "refused"
@@ -26,6 +26,8 @@ const (
 	ReasonTargetDenied    = "target_denied"
 	ReasonProbeError      = "probe_error"
 	ReasonProbeDegraded   = "probe_degraded"
+	ReasonHTTPStatus      = "http_status"
+	ReasonTLS             = "tls"
 	ReasonOther           = "other"
 )
 
@@ -228,13 +230,13 @@ type DeviceCheck struct {
 
 // DeviceStatus is the worst status of the enabled checks (down > unknown >
 // up), or unknown without enabled checks. An icmp check that is down while a
-// tcp check of the device is up counts as up, and icmpBlocked reports it
+// tcp or http check of the device is up counts as up, and icmpBlocked reports it
 // (ADR 0017: never decide a device from ICMP alone).
 func DeviceStatus(cs []DeviceCheck) (status string, icmpBlocked bool) {
-	tcpUp, hasEnabled := false, false
+	reachable, hasEnabled := false, false
 	for _, c := range cs {
-		if c.Enabled && c.Type == TypeTCP && c.Status == StatusUp {
-			tcpUp = true
+		if c.Enabled && (c.Type == TypeTCP || c.Type == TypeHTTP) && c.Status == StatusUp {
+			reachable = true
 		}
 	}
 	rank := map[string]int{StatusUp: 0, StatusUnknown: 1, StatusDown: 2}
@@ -245,7 +247,7 @@ func DeviceStatus(cs []DeviceCheck) (status string, icmpBlocked bool) {
 		}
 		hasEnabled = true
 		s := c.Status
-		if c.Type == TypeICMP && s == StatusDown && tcpUp {
+		if c.Type == TypeICMP && s == StatusDown && reachable {
 			s, icmpBlocked = StatusUp, true
 		}
 		if rank[s] > rank[worst] {

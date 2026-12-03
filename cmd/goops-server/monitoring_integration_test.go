@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,22 +26,7 @@ import (
 // its results and transitions are served by the API, and it goes down
 // (fail/refused) when the listener closes.
 func TestServer_MonitoringEndToEnd(t *testing.T) {
-	pool := dbtest.New(t)
-	cfg := config.Config{JWTSecret: []byte("0123456789abcdef0123456789abcdef"), Environment: config.EnvDevelopment, EngineWorkers: 16}
-	a, err := newApp(pool, cfg, slog.New(slog.DiscardHandler), metrics.New("test"), time.Now,
-		func(c *engine.Config) { c.NoStagger, c.Holder = true, "e2e" })
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	if err := a.maintenance.RunNow(ctx, checks.TaskPartitions); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan struct{})
-	go func() { defer close(done); a.engine.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
-	srv := httptest.NewServer(a.handler)
-	t.Cleanup(srv.Close)
+	admin := startMonitoring(t)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -56,10 +43,6 @@ func TestServer_MonitoringEndToEnd(t *testing.T) {
 	}()
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 
-	admin := newClient(t, srv.URL)
-	creds := `{"email":"admin@example.com","password":"` + adminPassword + `"}`
-	admin.expect("POST", "/api/v1/auth/register", creds, 201)
-	admin.expect("POST", "/api/v1/auth/login", creds, 200)
 	dev := admin.expect("POST", "/api/v1/devices",
 		`{"networkId":"`+defaultNetwork+`","name":"local","host":"127.0.0.1","type":"server","method":"agentless"}`, 201)
 	devicePath := "/api/v1/devices/" + dev["id"].(string)
@@ -104,6 +87,78 @@ func TestServer_MonitoringEndToEnd(t *testing.T) {
 	admin.expect("GET", checkPath+"/results?from="+from, "", 400)
 	admin.expect("GET", checkPath+"/results?cursor=AAAA", "", 400)
 	admin.expect("GET", "/api/v1/checks/"+dev["id"].(string)+"/results", "", 404)
+}
+
+// TestServer_HTTPCheckEndToEnd runs an http check against a local server:
+// up on 200, down with reason http_status when the server answers 503, and
+// the status code is served with the results (ADR 0020).
+func TestServer_HTTPCheckEndToEnd(t *testing.T) {
+	admin := startMonitoring(t)
+	var failing atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failing.Load() || r.URL.Path != "/health" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+	port := target.Listener.Addr().(*net.TCPAddr).Port
+
+	dev := admin.expect("POST", "/api/v1/devices",
+		`{"networkId":"`+defaultNetwork+`","name":"web","host":"127.0.0.1","type":"server","method":"agentless"}`, 201)
+	chk := admin.expect("POST", "/api/v1/devices/"+dev["id"].(string)+"/checks",
+		`{"type":"http","scheme":"http","port":`+strconv.Itoa(port)+`,"path":"/health",`+
+			`"intervalSeconds":10,"timeoutSeconds":2,"failThreshold":1,"recoverThreshold":1}`, 201)
+	if chk["path"] != "/health" || chk["scheme"] != "http" || chk["expectedStatusMax"] != float64(399) {
+		t.Fatalf("created check = %v", chk)
+	}
+	checkPath := "/api/v1/checks/" + chk["id"].(string)
+
+	waitStatus(t, admin, checkPath, "up", 8*time.Second)
+	first := admin.expect("GET", checkPath+"/results", "", 200)["items"].([]any)[0].(map[string]any)
+	if first["outcome"] != "ok" || first["httpStatus"] != float64(200) || first["latencyMs"] == nil || first["tlsCertExpiresAt"] != nil {
+		t.Fatalf("result = %v", first)
+	}
+
+	failing.Store(true)
+	waitStatus(t, admin, checkPath, "down", 15*time.Second)
+	tr := admin.expect("GET", checkPath+"/transitions?limit=1", "", 200)["items"].([]any)
+	if len(tr) != 1 || tr[0].(map[string]any)["reason"] != "http_status" {
+		t.Fatalf("latest transition = %v, want down with reason http_status", tr)
+	}
+	latest := admin.expect("GET", checkPath+"/results?limit=1", "", 200)["items"].([]any)[0].(map[string]any)
+	if latest["outcome"] != "fail" || latest["httpStatus"] != float64(503) {
+		t.Fatalf("latest result = %v, want fail with status 503", latest)
+	}
+}
+
+// startMonitoring starts the app with its engine on a fresh schema (loopback
+// allowed: development) and returns a signed-in admin client.
+func startMonitoring(t *testing.T) *client {
+	t.Helper()
+	pool := dbtest.New(t)
+	cfg := config.Config{JWTSecret: []byte("0123456789abcdef0123456789abcdef"), Environment: config.EnvDevelopment, EngineWorkers: 16}
+	a, err := newApp(pool, cfg, slog.New(slog.DiscardHandler), metrics.New("test"), time.Now,
+		func(c *engine.Config) { c.NoStagger, c.Holder = true, "e2e" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := a.maintenance.RunNow(ctx, checks.TaskPartitions); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); a.engine.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	srv := httptest.NewServer(a.handler)
+	t.Cleanup(srv.Close)
+
+	admin := newClient(t, srv.URL)
+	creds := `{"email":"admin@example.com","password":"` + adminPassword + `"}`
+	admin.expect("POST", "/api/v1/auth/register", creds, 201)
+	admin.expect("POST", "/api/v1/auth/login", creds, 200)
+	return admin
 }
 
 // waitStatus polls a check until its state is want or the deadline passes.
