@@ -42,3 +42,15 @@ type TargetPolicy interface {
 type Auditor interface {
 	Record(ctx context.Context, e audit.Event) error
 }
+
+// Notifier is told after a check write commits, so the Monitor Engine
+// reloads the configuration at once (ADR 0018). Implemented by the engine.
+type Notifier interface {
+	ChecksChanged()
+}
+
+// noNotifier is used when nothing listens.
+type noNotifier struct{}
+
+// ChecksChanged does nothing.
+func (noNotifier) ChecksChanged() {}

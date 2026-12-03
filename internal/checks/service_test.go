@@ -153,7 +153,7 @@ func newService() (*Service, *fakeStore, *fakeAuditor) {
 	st, au := newFakeStore(), &fakeAuditor{}
 	devs := fakeDevices{testDevice.ID: testDevice, deniedDevice.ID: deniedDevice, namedDevice.ID: namedDevice}
 	policy := denyPolicy{netip.MustParseAddr(deniedDevice.Host)}
-	return NewService(st, devs, policy, au, func() time.Time { return fixedNow }), st, au
+	return NewService(st, devs, policy, au, nil, func() time.Time { return fixedNow }), st, au
 }
 
 func as(role principal.Role) context.Context {
@@ -345,5 +345,39 @@ func TestService_Delete(t *testing.T) {
 	}
 	if got := au.actions(); !slices.Equal(got, []string{"check.create", "check.delete"}) {
 		t.Fatalf("audit = %v", got)
+	}
+}
+
+// countingNotifier counts ChecksChanged calls.
+type countingNotifier struct{ n int }
+
+func (c *countingNotifier) ChecksChanged() { c.n++ }
+
+func TestService_NotifiesTheEngineAfterWrites(t *testing.T) {
+	t.Parallel()
+	n := &countingNotifier{}
+	devs := fakeDevices{testDevice.ID: testDevice}
+	svc := NewService(newFakeStore(), devs, denyPolicy{}, &fakeAuditor{}, n, func() time.Time { return fixedNow })
+	admin := as(principal.RoleAdmin)
+
+	c, err := svc.Create(admin, testDevice.ID, CreateInput{Type: TypeICMP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(admin, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(admin, c.ID, UpdateInput{FailThreshold: ptr(5)}); err != nil {
+		t.Fatal(err)
+	}
+	// A rejected write does not notify.
+	if _, err := svc.Update(admin, c.ID, UpdateInput{FailThreshold: ptr(99)}); err == nil {
+		t.Fatal("invalid update accepted")
+	}
+	if err := svc.Delete(admin, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n.n != 3 {
+		t.Fatalf("notifications = %d, want 3 (create, update, delete)", n.n)
 	}
 }

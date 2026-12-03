@@ -14,6 +14,7 @@ import (
 	"github.com/Mankeya/goops/internal/auth"
 	"github.com/Mankeya/goops/internal/checks"
 	"github.com/Mankeya/goops/internal/devices"
+	"github.com/Mankeya/goops/internal/engine"
 	"github.com/Mankeya/goops/internal/engine/probe"
 	"github.com/Mankeya/goops/internal/networks"
 	"github.com/Mankeya/goops/internal/platform/audit"
@@ -63,13 +64,14 @@ func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *met
 	runner := maintenance.New(pool, reg, logger, now)
 	checks.RegisterMaintenance(runner, pool, reg)
 	auth.RegisterMaintenance(runner)
+	engine.RegisterMaintenance(runner)
 	audit.RegisterMaintenance(runner)
 
 	srv := server{
 		authAPI:     authMod.Handler,
 		networksAPI: networks.New(pool, auditLog, now),
 		devicesAPI:  devices.NewHandler(deviceSvc),
-		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, now),
+		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, nil, now),
 		health: health{ready: []func(context.Context) error{
 			pool.Ping,
 			func(ctx context.Context) error { return checks.Ready(ctx, pool, now()) },
