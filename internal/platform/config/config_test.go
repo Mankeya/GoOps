@@ -26,6 +26,9 @@ func TestLoad(t *testing.T) {
 		{"bad metrics addr", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_METRICS_ADDR": "8081"}, "GOOPS_METRICS_ADDR"},
 		{"bad metrics port", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_METRICS_ADDR": "127.0.0.1:http"}, "GOOPS_METRICS_ADDR"},
 		{"metrics on api port", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_METRICS_ADDR": "127.0.0.1:8080"}, "must differ"},
+		{"workers too low", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_ENGINE_WORKERS": "8"}, "GOOPS_ENGINE_WORKERS"},
+		{"workers not a number", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_ENGINE_WORKERS": "many"}, "GOOPS_ENGINE_WORKERS"},
+		{"bad icmp canary", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_PROBE_ICMP_CANARIES": "gateway.local"}, "GOOPS_PROBE_ICMP_CANARIES"},
 		{"placeholder in production", map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": "change-me-change-me-change-me-change-me", "GOOPS_ENV": "production"}, "placeholder"},
 	}
 	for _, tc := range tests {
@@ -37,6 +40,7 @@ func TestLoad(t *testing.T) {
 					t.Fatalf("Load() error = %v", err)
 				}
 				if cfg.Addr != "127.0.0.1:8080" || cfg.MetricsAddr != "127.0.0.1:8081" ||
+					cfg.EngineWorkers != 256 || cfg.DNSCanaries != nil || cfg.ICMPCanaries != nil ||
 					cfg.Environment != EnvDevelopment || cfg.SecureCookies() {
 					t.Fatalf("unexpected defaults: %+v", cfg)
 				}
@@ -57,5 +61,20 @@ func TestLoad_MetricsOff(t *testing.T) {
 	cfg, err := Load(env(map[string]string{"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_METRICS_ADDR": "off"}))
 	if err != nil || cfg.MetricsAddr != MetricsOff {
 		t.Fatalf("Load() = %q, %v; want metrics off", cfg.MetricsAddr, err)
+	}
+}
+
+func TestLoad_EngineAndCanaries(t *testing.T) {
+	t.Parallel()
+	cfg, err := Load(env(map[string]string{
+		"DATABASE_URL": "postgres://x", "JWT_SECRET": goodSecret, "GOOPS_ENGINE_WORKERS": "512",
+		"GOOPS_PROBE_DNS_CANARIES": " example.com, ,example.org ", "GOOPS_PROBE_ICMP_CANARIES": "10.0.0.1,::ffff:10.0.0.2",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EngineWorkers != 512 || len(cfg.DNSCanaries) != 2 || cfg.DNSCanaries[1] != "example.org" ||
+		len(cfg.ICMPCanaries) != 2 || cfg.ICMPCanaries[1].String() != "10.0.0.2" {
+		t.Fatalf("config = %+v", cfg)
 	}
 }

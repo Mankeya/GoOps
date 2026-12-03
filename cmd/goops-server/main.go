@@ -1,5 +1,5 @@
-// Command goops-server runs the GoOps API, the maintenance tasks (and later
-// the Monitor Engine and Agent Gateway) in one process (ADR 0003).
+// Command goops-server runs the GoOps API, the Monitor Engine and the
+// maintenance tasks (and later the Agent Gateway) in one process (ADR 0003).
 //
 // Usage:
 //
@@ -90,6 +90,8 @@ func run(args []string) error {
 	ticker := time.NewTicker(maintenanceTick)
 	defer ticker.Stop()
 	wg.Go(func() { a.maintenance.Run(bg, ticker.C) })
+	wg.Go(func() { a.health.Run(bg) })
+	wg.Go(func() { a.engine.Run(bg) })
 
 	err = serve(ctx, servers)
 	cancelBg()

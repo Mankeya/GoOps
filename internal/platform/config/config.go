@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -17,6 +18,13 @@ const (
 )
 
 const minSecretBytes = 32
+
+// Monitor Engine pool bounds (ADR 0018).
+const (
+	defaultEngineWorkers = 256
+	minEngineWorkers     = 16
+	maxEngineWorkers     = 2048
+)
 
 // MetricsOff disables the metrics listener (GOOPS_METRICS_ADDR=off).
 const MetricsOff = "off"
@@ -30,6 +38,12 @@ type Config struct {
 	// MetricsAddr is the separate listener for /metrics (ADR 0015), or
 	// MetricsOff. It never shares the API port.
 	MetricsAddr string
+	// EngineWorkers is the Monitor Engine probe pool size (ADR 0018), 16..2048.
+	EngineWorkers int
+	// DNSCanaries and ICMPCanaries feed the probe breakers (ADR 0019);
+	// empty lists fall back to evidence from results.
+	DNSCanaries  []string
+	ICMPCanaries []netip.Addr
 }
 
 // SecureCookies reports whether cookies must carry the Secure flag.
@@ -68,6 +82,23 @@ func Load(getenv func(string) string) (Config, error) {
 	case cfg.Environment == EnvProduction && strings.Contains(string(cfg.JWTSecret), "change-me"):
 		errs = append(errs, errors.New("JWT_SECRET still holds the .env.example placeholder"))
 	}
+	cfg.EngineWorkers = defaultEngineWorkers
+	if v := getenv("GOOPS_ENGINE_WORKERS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < minEngineWorkers || n > maxEngineWorkers {
+			errs = append(errs, fmt.Errorf("GOOPS_ENGINE_WORKERS must be an integer between %d and %d", minEngineWorkers, maxEngineWorkers))
+		}
+		cfg.EngineWorkers = n
+	}
+	cfg.DNSCanaries = list(getenv("GOOPS_PROBE_DNS_CANARIES"))
+	for _, s := range list(getenv("GOOPS_PROBE_ICMP_CANARIES")) {
+		addr, err := netip.ParseAddr(s)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("GOOPS_PROBE_ICMP_CANARIES: %q is not an IP address", s))
+			continue
+		}
+		cfg.ICMPCanaries = append(cfg.ICMPCanaries, addr.Unmap())
+	}
 	if cfg.MetricsAddr != MetricsOff {
 		if err := validListenAddr(cfg.MetricsAddr); err != nil {
 			errs = append(errs, fmt.Errorf("GOOPS_METRICS_ADDR must be host:port or %q: %w", MetricsOff, err))
@@ -91,4 +122,15 @@ func validListenAddr(addr string) error {
 		return fmt.Errorf("invalid port %q", port)
 	}
 	return nil
+}
+
+// list splits a comma-separated value, dropping empty items and spaces.
+func list(v string) []string {
+	var out []string
+	for _, s := range strings.Split(v, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

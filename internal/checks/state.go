@@ -14,10 +14,19 @@ const (
 	OutcomeError   = "error"
 )
 
-// Reasons written by the state machine.
+// Reasons of results and states (ADR 0017/0019; ReasonStale is in model.go).
 const (
-	ReasonProbeError    = "probe_error"
-	ReasonProbeDegraded = "probe_degraded"
+	ReasonNoReply         = "no_reply"
+	ReasonRefused         = "refused"
+	ReasonUnreachable     = "unreachable"
+	ReasonTimeout         = "timeout"
+	ReasonDNS             = "dns"
+	ReasonDNSUnavailable  = "dns_unavailable"
+	ReasonICMPUnavailable = "icmp_unavailable"
+	ReasonTargetDenied    = "target_denied"
+	ReasonProbeError      = "probe_error"
+	ReasonProbeDegraded   = "probe_degraded"
+	ReasonOther           = "other"
 )
 
 // State machine constants (ADR 0017).
@@ -110,7 +119,7 @@ func (m Machine) Apply(o Observation, th Thresholds) (Machine, *Transition) {
 		if m.Status != StatusDown && m.FailStreak >= th.Fail {
 			reason := o.Reason
 			if reason == "" {
-				reason = OutcomeTimeout
+				reason = ReasonTimeout
 			}
 			tr = m.transition(StatusDown, reason, m.StreakStartedAt)
 		}

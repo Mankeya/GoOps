@@ -1,6 +1,7 @@
-// Package probe holds what the Monitor Engine needs to reach a target: for
-// now the outbound target policy (ADR 0017); the ICMP (ADR 0016) and TCP
-// probers join it in the probe slice.
+// Package probe is how the Monitor Engine reaches a target: the outbound
+// target policy (ADR 0017), name resolution with serve-stale (ADR 0019), the
+// TCP and ICMP probers (ADR 0016) and the probe health loop (self-test and
+// breaker canaries).
 package probe
 
 import "net/netip"
