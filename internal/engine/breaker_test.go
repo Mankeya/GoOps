@@ -195,3 +195,28 @@ func TestBreaker_DNSEvidenceWithoutCanaries(t *testing.T) {
 		t.Fatal("dns expiry selection is wrong")
 	}
 }
+
+func TestBreaker_ProbeErrorsAreNotEvidence(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBreakers()
+	// No ICMP socket privilege: every icmp check is error/icmp_unavailable while
+	// tcp is up. That is the self-test's job, not a network-path signal.
+	for range 10 {
+		dev := id.New()
+		b.Adjust(tcpCheck(dev), Result{At: t0, Outcome: checks.OutcomeOK})
+		b.Adjust(icmpCheck(dev), Result{At: t0, Outcome: checks.OutcomeError, Reason: checks.ReasonICMPUnavailable})
+	}
+	// Resolver answers NXDOMAIN for some names while others fail temporarily.
+	for i := range 6 {
+		c := tcpCheck(id.New())
+		c.Host = "h" + string(rune('a'+i)) + ".example.com"
+		b.Adjust(c, Result{At: t0, Outcome: checks.OutcomeError, Reason: checks.ReasonDNSUnavailable, Resolution: ResolveFailed})
+	}
+	b.Adjust(tcpCheck(id.New()), Result{At: t0.Add(time.Second), Outcome: checks.OutcomeFail, Reason: checks.ReasonDNS, Resolution: ResolveNotFound})
+	b.Round(t0.Add(2*time.Second), CanaryRound{})
+	for dep, s := range b.Status() {
+		if s.State != BreakerClosed {
+			t.Fatalf("%s breaker %s; want closed (errors are not evidence, NXDOMAIN proves the resolver works)", dep, s.State)
+		}
+	}
+}

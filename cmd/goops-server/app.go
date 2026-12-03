@@ -43,6 +43,7 @@ type server struct {
 	*devicesAPI
 	*checksAPI
 	health
+	probeStatus
 }
 
 var _ gen.ServerInterface = server{}
@@ -56,8 +57,11 @@ type app struct {
 }
 
 // newApp wires every module on pool. now is the clock of the services and
-// background tasks (time.Now in production).
-func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *metrics.Registry, now func() time.Time) (*app, error) {
+// background tasks (time.Now in production); tune adjusts the engine
+// configuration (tests).
+func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *metrics.Registry, now func() time.Time,
+	tune ...func(*engine.Config),
+) (*app, error) {
 	auditLog := audit.NewPgLog(pool)
 	authMod, err := auth.New(pool, auditLog, cfg.JWTSecret, cfg.SecureCookies(), now)
 	if err != nil {
@@ -78,6 +82,9 @@ func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *met
 	prober := &probe.Prober{Policy: policy, Resolver: net.DefaultResolver, Pinger: pinger, Now: now}
 	engineCfg := engine.DefaultConfig()
 	engineCfg.Workers, engineCfg.Holder = cfg.EngineWorkers, holder()
+	for _, f := range tune {
+		f(&engineCfg)
+	}
 	eng := engine.New(engineCfg, engine.NewPgStore(pool), prober, breakers, reg, logger, now)
 	probeHealth := probe.NewHealth(probe.HealthConfig{DNSCanaries: cfg.DNSCanaries, ICMPCanaries: cfg.ICMPCanaries},
 		pinger, net.DefaultResolver, breakers, reg, logger, now)
@@ -93,6 +100,7 @@ func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *met
 		networksAPI: networks.New(pool, auditLog, now),
 		devicesAPI:  devices.NewHandler(deviceSvc),
 		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, eng, now),
+		probeStatus: probeStatus{engine: eng, icmp: probeHealth, breakers: breakers},
 		health: health{ready: []func(context.Context) error{
 			pool.Ping,
 			func(ctx context.Context) error { return checks.Ready(ctx, pool, now()) },

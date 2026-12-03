@@ -141,7 +141,7 @@ func (b *Breakers) Adjust(c CheckConfig, r Result) (Result, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch r.Resolution {
-	case ResolvedFresh:
+	case ResolvedFresh, ResolveNotFound: // NXDOMAIN is an answer: the resolver works
 		b.dnsOK = r.At
 	case ResolvedStale, ResolveFailed:
 		b.dnsFail[c.Host] = r.At
@@ -149,7 +149,9 @@ func (b *Breakers) Adjust(c CheckConfig, r Result) (Result, bool) {
 	if r.Resolution == ResolvedStale {
 		b.stale.Inc()
 	}
-	if r.Outcome != checks.OutcomeError || r.Reason != checks.ReasonDNSUnavailable {
+	// Only measured outcomes are evidence: an error (icmp_unavailable,
+	// dns_unavailable, probe_error) says nothing about the network path.
+	if r.Outcome != checks.OutcomeError {
 		e := evidence{at: r.At, ok: r.Outcome == checks.OutcomeOK}
 		switch c.Type {
 		case checks.TypeICMP:

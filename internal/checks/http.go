@@ -149,3 +149,90 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpserver.WriteError(w, r, err)
 	}
 }
+
+// ListCheckResults handles GET /api/v1/checks/{checkId}/results.
+func (h *Handler) ListCheckResults(w http.ResponseWriter, r *http.Request, checkID gen.CheckId, params gen.ListCheckResultsParams) {
+	win, werr := ParseWindow(params.From, params.To, h.svc.now(), DefaultResultsWindow, MaxResultsWindow)
+	limit, after, perr := ParseHistoryPage(params.Limit, params.Cursor, DefaultResultsLimit, MaxResultsLimit)
+	if err := joinValidation(werr, perr); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := h.svc.Results(r.Context(), checkID, win, after, limit)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := gen.CheckResultList{Items: make([]gen.CheckResult, len(p.Items)), NextCursor: p.NextCursor}
+	for i, x := range p.Items {
+		out.Items[i] = gen.CheckResult{
+			At: x.At, Outcome: gen.CheckOutcome(x.Outcome), Reason: reasonAPI(x.Reason),
+			LatencyMs: x.LatencyMs, RttMinMs: x.RTTMinMs, RttMaxMs: x.RTTMaxMs, JitterMs: x.JitterMs,
+			LossPct: x.LossPct, ResolvedIp: x.ResolvedIP, DnsStale: x.DNSStale,
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// ListCheckRollups handles GET /api/v1/checks/{checkId}/rollups.
+func (h *Handler) ListCheckRollups(w http.ResponseWriter, r *http.Request, checkID gen.CheckId, params gen.ListCheckRollupsParams) {
+	win, err := ParseWindow(params.From, params.To, h.svc.now(), DefaultRollupsWindow, MaxRollupsWindow)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	rows, err := h.svc.Rollups(r.Context(), checkID, win)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := gen.CheckRollupList{Items: make([]gen.CheckRollup, len(rows))}
+	for i, x := range rows {
+		out.Items[i] = gen.CheckRollup{
+			Bucket: x.Bucket, Results: x.Results, Ok: x.OK, Fail: x.Fail, Timeouts: x.Timeouts, Errors: x.Errors,
+			LatencyAvgMs: x.LatencyAvg, LatencyMinMs: x.LatencyMin, LatencyMaxMs: x.LatencyMax, LossAvgPct: x.LossAvgPct,
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+// ListCheckTransitions handles GET /api/v1/checks/{checkId}/transitions.
+func (h *Handler) ListCheckTransitions(w http.ResponseWriter, r *http.Request, checkID gen.CheckId, params gen.ListCheckTransitionsParams) {
+	limit, after, err := ParseHistoryPage(params.Limit, params.Cursor, page.DefaultLimit, page.MaxLimit)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := h.svc.Transitions(r.Context(), checkID, after, limit)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := gen.CheckTransitionList{Items: make([]gen.CheckTransition, len(p.Items)), NextCursor: p.NextCursor}
+	for i, x := range p.Items {
+		out.Items[i] = gen.CheckTransition{At: x.At, From: gen.CheckStatus(x.From), To: gen.CheckStatus(x.To), Reason: reasonAPI(x.Reason)}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, out)
+}
+
+func reasonAPI(r *string) *gen.CheckReason {
+	if r == nil {
+		return nil
+	}
+	v := gen.CheckReason(*r)
+	return &v
+}
+
+// joinValidation merges field errors of several parsers into one problem.
+func joinValidation(errs ...error) error {
+	var all validation.Errors
+	for _, err := range errs {
+		var v validation.Errors
+		if errors.As(err, &v) {
+			all = append(all, v...)
+		} else if err != nil {
+			return err
+		}
+	}
+	return all.Err()
+}

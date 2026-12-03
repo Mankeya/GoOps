@@ -69,6 +69,9 @@ func TestCore_StaggeredStartJitterAndOverlap(t *testing.T) {
 	dev := id.New()
 	chk := check(dev, checks.TypeTCP, 10*time.Second)
 	c.merge(Snapshot{Checks: []CheckConfig{chk}, Devices: []DeviceRow{device(dev, checks.StatusUnknown)}}, t0)
+	if st := e.Status(); !st.Leader || st.Checks != 1 {
+		t.Fatalf("status after merge = %+v, want leader with 1 check (published at once, not at the next sweep)", st)
+	}
 
 	_, due, ok := c.sched.peek()
 	if !ok || due.Before(t0) || !due.Before(t0.Add(10*time.Second)) {

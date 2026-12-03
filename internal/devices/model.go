@@ -54,8 +54,10 @@ type Device struct {
 	IntervalSeconds int
 	TimeoutSeconds  int
 	Status          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// ICMPBlocked: an icmp check is down while a tcp check is up (engine-written, ADR 0017).
+	ICMPBlocked bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // CreateInput is the data needed to register a device.

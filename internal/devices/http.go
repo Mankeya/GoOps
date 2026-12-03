@@ -130,7 +130,7 @@ func toAPI(d Device) gen.Device {
 	return gen.Device{
 		Id: d.ID, NetworkId: d.NetworkID, Name: d.Name, Host: d.Host, Type: gen.DeviceType(d.Type),
 		Group: d.Group, Method: gen.DeviceMethod(d.Method), IntervalSeconds: d.IntervalSeconds,
-		TimeoutSeconds: d.TimeoutSeconds, Status: gen.DeviceStatus(d.Status),
+		TimeoutSeconds: d.TimeoutSeconds, Status: gen.DeviceStatus(d.Status), IcmpBlocked: d.ICMPBlocked,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }

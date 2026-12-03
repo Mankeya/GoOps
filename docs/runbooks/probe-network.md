@@ -33,7 +33,7 @@ Verified on 2026-12-02 with `go test -tags=integration -run RealLoopback ./inter
 | `GOOPS_PROBE_DNS_CANARIES` | empty | comma-separated names resolved every 30 s; all failing (temporary errors) for 2 rounds opens the `dns` breaker |
 | `GOOPS_PROBE_ICMP_CANARIES` | empty | comma-separated IPs (for example the gateway) pinged every 30 s; must pass the outbound policy (checked at startup) |
 
-Without canaries the breakers use evidence from results: `dns` opens when 5 or more hostnames got temporary resolver errors in 60 s with no successful resolution; `icmp` opens when 5 or more devices and 80 % of the devices with both ICMP and TCP checks show ICMP failing while TCP is up (closes below 50 %). ICMP-only installs without canaries have no `icmp` signal: configure a canary.
+Without canaries the breakers use evidence from results: `dns` opens when 5 or more hostnames got temporary resolver errors in 60 s with no successful resolution (an NXDOMAIN answer counts as success); `icmp` opens when 5 or more devices and 80 % of the devices with both ICMP and TCP checks show ICMP failing (no reply or timeout; `icmp_unavailable` is not counted) while TCP is up (closes below 50 %). ICMP-only installs without canaries have no `icmp` signal: configure a canary.
 
 ## What to watch
 

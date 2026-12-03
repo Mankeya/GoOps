@@ -84,6 +84,8 @@ sequenceDiagram
 
 - One goroutine owns all check states, the schedule and the pending batch: no locks, results applied in arrival order.
 - Engine downtime is recorded once in `engine_gaps` (from `stopped_at`, or the last heartbeat after a crash); states keep up/down across it and the stale sweep measures from the gap end.
+- The prober (`internal/engine/probe`) resolves the host itself, applies the outbound policy to the resolved address and probes only that IP literal; the TCP dialer re-checks it right before connect. The probe health loop runs the ICMP self-test and the 30 s canary rounds that drive the DNS and ICMP breakers (ADR 0019). Network requirements: [probe-network runbook](../runbooks/probe-network.md).
+- History is read through `/api/v1/checks/{id}/results` (raw, 48 h windows), `/rollups` (hourly, 31-day windows) and `/transitions`; `/api/v1/probe` shows leadership, the ICMP self-test and breaker states of the answering process.
 - Load test (`GOOPS_LOAD_TEST=1`, 3,000 checks at 10 s with a fake prober, 2026-12-02 on the dev machine): about 290 results/s written, 0 skipped, 0 dropped, freshness p95 1.3 s (target 5 s, ADR 0014).
 
 ## Related decisions

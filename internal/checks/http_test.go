@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -59,6 +60,36 @@ func TestHandler_StatusCodes(t *testing.T) {
 		{"list bad limit", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
 			h.ListDeviceChecks(w, r, testDevice.ID, gen.ListDeviceChecksParams{Limit: ptr(500)})
 		}, "", 400, "validation.failed"},
+		{"results ok", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckResults(w, r, existing.ID, gen.ListCheckResultsParams{})
+		}, "", 200, ""},
+		{"results window and limit invalid", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckResults(w, r, existing.ID, gen.ListCheckResultsParams{From: ptr(fixedNow.Add(-72 * time.Hour)), Limit: ptr(5000)})
+		}, "", 400, "validation.failed"},
+		{"results missing check", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckResults(w, r, uuid.New(), gen.ListCheckResultsParams{})
+		}, "", 404, "check.not_found"},
+		{"results anonymous", "", func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckResults(w, r, existing.ID, gen.ListCheckResultsParams{})
+		}, "", 401, "auth.unauthenticated"},
+		{"rollups ok", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckRollups(w, r, existing.ID, gen.ListCheckRollupsParams{})
+		}, "", 200, ""},
+		{"rollups window too long", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckRollups(w, r, existing.ID, gen.ListCheckRollupsParams{From: ptr(fixedNow.Add(-40 * 24 * time.Hour))})
+		}, "", 400, "validation.failed"},
+		{"rollups missing check", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckRollups(w, r, uuid.New(), gen.ListCheckRollupsParams{})
+		}, "", 404, "check.not_found"},
+		{"transitions ok", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckTransitions(w, r, existing.ID, gen.ListCheckTransitionsParams{})
+		}, "", 200, ""},
+		{"transitions bad cursor", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckTransitions(w, r, existing.ID, gen.ListCheckTransitionsParams{Cursor: ptr("AAAA")})
+		}, "", 400, "validation.failed"},
+		{"transitions missing check", principal.RoleUser, func(w http.ResponseWriter, r *http.Request) {
+			h.ListCheckTransitions(w, r, uuid.New(), gen.ListCheckTransitionsParams{})
+		}, "", 404, "check.not_found"},
 		{"delete as user", principal.RoleUser, onCheck(h.DeleteCheck, existing.ID), "", 403, "auth.forbidden"},
 		{"delete missing", principal.RoleAdmin, onCheck(h.DeleteCheck, uuid.New()), "", 404, "check.not_found"},
 	}
@@ -119,5 +150,39 @@ func TestHandler_CreateResponse(t *testing.T) {
 	}
 	if state["status"] != "unknown" {
 		t.Fatalf("state.status = %v", state["status"])
+	}
+}
+
+func TestHandler_ResultsBody(t *testing.T) {
+	t.Parallel()
+	svc, st, _ := newService()
+	h := NewHandler(svc)
+	c, err := svc.Create(as(principal.RoleAdmin), testDevice.ID, CreateInput{Type: TypeICMP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason, ip, lat := ReasonNoReply, "10.0.0.1", 1.25
+	st.results = []Result{
+		{At: fixedNow.Add(-time.Second), Outcome: OutcomeOK, LatencyMs: &lat, ResolvedIP: &ip},
+		{At: fixedNow.Add(-2 * time.Second), Outcome: OutcomeFail, Reason: &reason, DNSStale: true},
+	}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r = r.WithContext(principal.With(r.Context(), principal.Principal{UserID: uuid.New(), Role: principal.RoleUser}))
+	rec := httptest.NewRecorder()
+	h.ListCheckResults(rec, r, c.ID, gen.ListCheckResultsParams{Limit: ptr(1)})
+	var got gen.CheckResultList
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+		t.Fatalf("status %d, %v", rec.Code, err)
+	}
+	if len(got.Items) != 1 || got.NextCursor == nil || *got.Items[0].LatencyMs != lat || *got.Items[0].ResolvedIp != ip || got.Items[0].Reason != nil {
+		t.Fatalf("page = %+v", got)
+	}
+	// Explicit nulls for unmeasured metrics, as the contract requires.
+	var raw map[string][]map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &raw)
+	for _, k := range []string{"reason", "rttMinMs", "rttMaxMs", "jitterMs", "lossPct"} {
+		if v, ok := raw["items"][0][k]; !ok || v != nil {
+			t.Fatalf("%s = %v (present %v), want explicit null", k, v, ok)
+		}
 	}
 }

@@ -15,6 +15,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BreakerState.
+const (
+	BreakerStateClosed  BreakerState = "closed"
+	BreakerStateExpired BreakerState = "expired"
+	BreakerStateOpen    BreakerState = "open"
+)
+
+// Valid indicates whether the value is a known member of the BreakerState enum.
+func (e BreakerState) Valid() bool {
+	switch e {
+	case BreakerStateClosed:
+		return true
+	case BreakerStateExpired:
+		return true
+	case BreakerStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckOutcome.
 const (
 	CheckOutcomeError   CheckOutcome = "error"
@@ -110,16 +131,16 @@ func (e CheckStatus) Valid() bool {
 
 // Defines values for CheckType.
 const (
-	Icmp CheckType = "icmp"
-	Tcp  CheckType = "tcp"
+	CheckTypeIcmp CheckType = "icmp"
+	CheckTypeTcp  CheckType = "tcp"
 )
 
 // Valid indicates whether the value is a known member of the CheckType enum.
 func (e CheckType) Valid() bool {
 	switch e {
-	case Icmp:
+	case CheckTypeIcmp:
 		return true
-	case Tcp:
+	case CheckTypeTcp:
 		return true
 	default:
 		return false
@@ -210,6 +231,24 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProbeBreakerDependency.
+const (
+	ProbeBreakerDependencyDns  ProbeBreakerDependency = "dns"
+	ProbeBreakerDependencyIcmp ProbeBreakerDependency = "icmp"
+)
+
+// Valid indicates whether the value is a known member of the ProbeBreakerDependency enum.
+func (e ProbeBreakerDependency) Valid() bool {
+	switch e {
+	case ProbeBreakerDependencyDns:
+		return true
+	case ProbeBreakerDependencyIcmp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	RoleAdmin Role = "admin"
@@ -227,6 +266,9 @@ func (e Role) Valid() bool {
 		return false
 	}
 }
+
+// BreakerState defines model for BreakerState.
+type BreakerState string
 
 // Check defines model for Check.
 type Check struct {
@@ -299,6 +341,60 @@ type CheckOutcome string
 // CheckReason Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
 type CheckReason string
 
+// CheckResult One probe run (ADR 0017). Metrics are null when the run did not measure them.
+type CheckResult struct {
+	At time.Time `json:"at"`
+
+	// DnsStale The resolver failed and the last good address (up to 24 h old) was used (ADR 0019)
+	DnsStale bool `json:"dnsStale"`
+
+	// JitterMs Mean absolute difference of consecutive RTTs (icmp, 2 or more replies)
+	JitterMs *float64 `json:"jitterMs"`
+
+	// LatencyMs Connect time (tcp) or average RTT (icmp)
+	LatencyMs *float64 `json:"latencyMs"`
+
+	// LossPct Lost echoes in percent (icmp)
+	LossPct *float64     `json:"lossPct"`
+	Outcome CheckOutcome `json:"outcome"`
+	Reason  *CheckReason `json:"reason"`
+
+	// ResolvedIp Address probed (the host itself when it is an IP address); null when resolution failed
+	//
+	// Example: 10.0.0.7
+	ResolvedIp *string  `json:"resolvedIp"`
+	RttMaxMs   *float64 `json:"rttMaxMs"`
+	RttMinMs   *float64 `json:"rttMinMs"`
+}
+
+// CheckResultList defines model for CheckResultList.
+type CheckResultList struct {
+	Items      []CheckResult `json:"items"`
+	NextCursor *string       `json:"nextCursor"`
+}
+
+// CheckRollup defines model for CheckRollup.
+type CheckRollup struct {
+	// Bucket Start of the hour (UTC)
+	Bucket time.Time `json:"bucket"`
+
+	// Errors Runs the probe could not measure; not counted against availability
+	Errors       int      `json:"errors"`
+	Fail         int      `json:"fail"`
+	LatencyAvgMs *float64 `json:"latencyAvgMs"`
+	LatencyMaxMs *float64 `json:"latencyMaxMs"`
+	LatencyMinMs *float64 `json:"latencyMinMs"`
+	LossAvgPct   *float64 `json:"lossAvgPct"`
+	Ok           int      `json:"ok"`
+	Results      int      `json:"results"`
+	Timeouts     int      `json:"timeouts"`
+}
+
+// CheckRollupList defines model for CheckRollupList.
+type CheckRollupList struct {
+	Items []CheckRollup `json:"items"`
+}
+
 // CheckState Current confirmed state, written by the Monitor Engine. A check without a result for
 // 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
 type CheckState struct {
@@ -317,6 +413,20 @@ type CheckState struct {
 
 // CheckStatus defines model for CheckStatus.
 type CheckStatus string
+
+// CheckTransition defines model for CheckTransition.
+type CheckTransition struct {
+	At     time.Time    `json:"at"`
+	From   CheckStatus  `json:"from"`
+	Reason *CheckReason `json:"reason"`
+	To     CheckStatus  `json:"to"`
+}
+
+// CheckTransitionList defines model for CheckTransitionList.
+type CheckTransitionList struct {
+	Items      []CheckTransition `json:"items"`
+	NextCursor *string           `json:"nextCursor"`
+}
 
 // CheckType defines model for CheckType.
 type CheckType string
@@ -342,8 +452,11 @@ type Device struct {
 	// Host IP address (canonical form) or DNS hostname (lower-case); unique per network
 	//
 	// Example: 10.0.0.1
-	Host string             `json:"host"`
-	Id   openapi_types.UUID `json:"id"`
+	Host string `json:"host"`
+
+	// IcmpBlocked An icmp check is down while a tcp check is up, so the device counts as up (ICMP likely filtered, ADR 0017)
+	IcmpBlocked bool               `json:"icmpBlocked"`
+	Id          openapi_types.UUID `json:"id"`
 
 	// IntervalSeconds Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
 	//
@@ -455,6 +568,32 @@ type NetworkList struct {
 	NextCursor *string   `json:"nextCursor"`
 }
 
+// ProbeBreaker defines model for ProbeBreaker.
+type ProbeBreaker struct {
+	Dependency ProbeBreakerDependency `json:"dependency"`
+	Since      time.Time              `json:"since"`
+	State      BreakerState           `json:"state"`
+}
+
+// ProbeBreakerDependency defines model for ProbeBreaker.Dependency.
+type ProbeBreakerDependency string
+
+// ProbeStatus defines model for ProbeStatus.
+type ProbeStatus struct {
+	Breakers []ProbeBreaker `json:"breakers"`
+
+	// Checks Enabled checks scheduled by this process (0 when not leader)
+	Checks int `json:"checks"`
+
+	// IcmpAvailable Last ICMP self-test; null before the first one
+	IcmpAvailable *bool      `json:"icmpAvailable"`
+	IcmpTestedAt  *time.Time `json:"icmpTestedAt"`
+
+	// Leader This process runs the Monitor Engine
+	Leader      bool       `json:"leader"`
+	LeaderSince *time.Time `json:"leaderSince"`
+}
+
 // Problem RFC 9457 problem details with GoOps extensions
 type Problem struct {
 	// Code Stable machine-readable key; clients branch on this
@@ -516,11 +655,20 @@ type Cursor = string
 // DeviceId defines model for deviceId.
 type DeviceId = openapi_types.UUID
 
+// From defines model for from.
+type From = time.Time
+
 // Limit defines model for limit.
 type Limit = int
 
 // NetworkId defines model for networkId.
 type NetworkId = openapi_types.UUID
+
+// ResultsLimit defines model for resultsLimit.
+type ResultsLimit = int
+
+// To defines model for to.
+type To = time.Time
 
 // BadRequest RFC 9457 problem details with GoOps extensions
 type BadRequest = Problem
@@ -542,6 +690,39 @@ type Unauthorized = Problem
 
 // UnprocessableContent RFC 9457 problem details with GoOps extensions
 type UnprocessableContent = Problem
+
+// ListCheckResultsParams defines parameters for ListCheckResults.
+type ListCheckResultsParams struct {
+	// From Start of the window, inclusive (RFC 3339)
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the window, exclusive (RFC 3339); default now
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+
+	// Limit Page size (default 500, max 1000)
+	Limit *ResultsLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `nextCursor`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListCheckRollupsParams defines parameters for ListCheckRollups.
+type ListCheckRollupsParams struct {
+	// From Start of the window, inclusive (RFC 3339)
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the window, exclusive (RFC 3339); default now
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListCheckTransitionsParams defines parameters for ListCheckTransitions.
+type ListCheckTransitionsParams struct {
+	// Limit Page size (default 50, max 200)
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `nextCursor`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // ListDevicesParams defines parameters for ListDevices.
 type ListDevicesParams struct {
@@ -626,6 +807,15 @@ type ServerInterface interface {
 	// UpdateCheck Partially update a check (admin)
 	// (PATCH /api/v1/checks/{checkId})
 	UpdateCheck(w http.ResponseWriter, r *http.Request, checkId CheckId)
+	// ListCheckResults Raw results of a check, newest first
+	// (GET /api/v1/checks/{checkId}/results)
+	ListCheckResults(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckResultsParams)
+	// ListCheckRollups Hourly aggregates of a check, oldest first
+	// (GET /api/v1/checks/{checkId}/rollups)
+	ListCheckRollups(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckRollupsParams)
+	// ListCheckTransitions Confirmed state changes of a check, newest first
+	// (GET /api/v1/checks/{checkId}/transitions)
+	ListCheckTransitions(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckTransitionsParams)
 	// ListDevices List devices
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request, params ListDevicesParams)
@@ -656,6 +846,9 @@ type ServerInterface interface {
 	// GetNetwork Get a network
 	// (GET /api/v1/networks/{networkId})
 	GetNetwork(w http.ResponseWriter, r *http.Request, networkId NetworkId)
+	// GetProbeStatus Health of the server probe as seen by this process
+	// (GET /api/v1/probe)
+	GetProbeStatus(w http.ResponseWriter, r *http.Request)
 	// GetHealthz Process liveness
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -812,6 +1005,197 @@ func (siw *ServerInterfaceWrapper) UpdateCheck(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCheck(w, r, checkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckResults operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckResultsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckResults(w, r, checkId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckRollups operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckRollups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckRollupsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckRollups(w, r, checkId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckTransitions operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckTransitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckTransitionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckTransitions(w, r, checkId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1165,6 +1549,20 @@ func (siw *ServerInterfaceWrapper) GetNetwork(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetProbeStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetProbeStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProbeStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealthz operation middleware
 func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Request) {
 
@@ -1333,6 +1731,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.DeleteCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.GetCheck)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.UpdateCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/results", wrapper.ListCheckResults)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/rollups", wrapper.ListCheckRollups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/transitions", wrapper.ListCheckTransitions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/probe", wrapper.GetProbeStatus)
 
 	return m
 }

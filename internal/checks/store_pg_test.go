@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Mankeya/goops/internal/platform/db"
 	"github.com/Mankeya/goops/internal/platform/db/dbtest"
 	"github.com/Mankeya/goops/internal/platform/id"
 )
@@ -204,4 +205,67 @@ func TestPgStore_Limits(t *testing.T) {
 			t.Fatalf("an edit that keeps the load is always allowed: %v", err)
 		}
 	})
+}
+
+func TestPgStore_History(t *testing.T) {
+	pool := dbtest.New(t)
+	st := NewPgStore(pool)
+	ctx := context.Background()
+	if _, err := db.EnsurePartitions(ctx, pool, resultsTable, time.Now().UTC(), 1); err != nil {
+		t.Fatal(err)
+	}
+	c := newCheck(insertDevice(t, pool, "db.example.com"), TypeTCP, 5432, 60)
+	if err := st.Insert(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UTC().Truncate(time.Hour)
+	for i, outcome := range []string{OutcomeOK, OutcomeFail, OutcomeOK} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO check_results (check_id, ts, outcome, latency_ms, resolved_ip, dns_stale)
+			VALUES ($1, $2, $3, 1.5, '10.0.0.7', $4)`, c.ID, base.Add(time.Duration(i)*time.Second), outcome, i == 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.Results(ctx, c.ID, base, base.Add(2*time.Second), 10)
+	if err != nil || len(got) != 2 || !got[0].At.Equal(base.Add(time.Second)) || got[0].Outcome != OutcomeFail {
+		t.Fatalf("Results([base, base+2s)) = %+v, %v; want 2 newest first, end exclusive", got, err)
+	}
+	all, _ := st.Results(ctx, c.ID, base, base.Add(time.Hour), 10)
+	if *all[0].ResolvedIP != "10.0.0.7" || !all[0].DNSStale || all[0].Reason != nil {
+		t.Fatalf("newest result = %+v", all[0])
+	}
+
+	// Two transitions at the same instant: (at, id) keeps paging exact.
+	at := base.Add(time.Minute)
+	ids := []string{id.New().String(), id.New().String(), id.New().String()}
+	for i, tid := range ids {
+		when := at
+		if i == 0 {
+			when = base
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO check_transitions (id, check_id, at, from_status, to_status, reason)
+			VALUES ($1, $2, $3, 'unknown', 'up', NULL)`, tid, c.ID, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []string
+	var cur HistoryCursor
+	for range 4 {
+		rows, err := st.Transitions(ctx, c.ID, cur, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) == 0 {
+			break
+		}
+		seen = append(seen, rows[0].ID.String())
+		cur = HistoryCursor{At: rows[0].At, ID: rows[0].ID}
+	}
+	want := []string{ids[2], ids[1], ids[0]}
+	if len(seen) != 3 || seen[0] != want[0] || seen[1] != want[1] || seen[2] != want[2] {
+		t.Fatalf("pages = %v, want %v", seen, want)
+	}
+	if rows, err := st.Rollups(ctx, c.ID, base.Add(-time.Hour), base.Add(time.Hour)); err != nil || len(rows) != 0 {
+		t.Fatalf("Rollups before aggregation = %v, %v", rows, err)
+	}
 }

@@ -21,8 +21,9 @@ import (
 // fakeStore is an in-memory Store with the table's uniqueness and the
 // per-device limit; the load limit is covered by the PostgreSQL store tests.
 type fakeStore struct {
-	mu     sync.Mutex
-	checks map[uuid.UUID]Check
+	mu      sync.Mutex
+	checks  map[uuid.UUID]Check
+	results []Result // returned by Results as is
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{checks: map[uuid.UUID]Check{}} }
@@ -94,6 +95,18 @@ func (f *fakeStore) Update(_ context.Context, c Check) error {
 	c.State, c.CreatedAt = cur.State, cur.CreatedAt
 	f.checks[c.ID] = c
 	return nil
+}
+
+func (f *fakeStore) Results(context.Context, uuid.UUID, time.Time, time.Time, int) ([]Result, error) {
+	return f.results, nil
+}
+
+func (f *fakeStore) Rollups(context.Context, uuid.UUID, time.Time, time.Time) ([]Rollup, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) Transitions(context.Context, uuid.UUID, HistoryCursor, int) ([]TransitionRecord, error) {
+	return nil, nil
 }
 
 func (f *fakeStore) Delete(_ context.Context, id uuid.UUID) error {

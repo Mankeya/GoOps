@@ -236,6 +236,11 @@ func (c *core) sweep(now time.Time) {
 			}
 		}
 	}
+	c.publish()
+}
+
+// publish refreshes the snapshot served by Engine.Status.
+func (c *core) publish() {
 	c.e.status.Store(&Status{Leader: true, Epoch: c.lease.Epoch(), LeaderSince: c.gapEnd, Checks: len(c.checks)})
 }
 
@@ -293,6 +298,7 @@ func (c *core) merge(snap Snapshot, now time.Time) {
 		}
 		c.deviceChanged(id, now)
 	}
+	c.publish()
 }
 
 func (c *core) stagger(interval time.Duration) time.Duration {
