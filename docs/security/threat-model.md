@@ -25,5 +25,4 @@ User credentials (password hashes, refresh tokens), JWT signing secret, device i
 - Peer IP is `RemoteAddr`; forwarding headers are ignored until a reverse proxy is part of the deployment.
 - Revoked sessions keep a valid access token for up to 15 minutes.
 - Same role for migrations and the app in development; split roles before a production deployment.
-- Audit log retention waits for the non-functional targets ADR (profile OPEN table).
 - Changing a device host to a denied address does not disable its checks; the probe denies each run (`target_denied`) once the engine lands (v0.2 probe slice).

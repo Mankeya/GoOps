@@ -12,9 +12,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Mankeya/goops/internal/checks"
 	"github.com/Mankeya/goops/internal/platform/config"
 	"github.com/Mankeya/goops/internal/platform/db/dbtest"
 	"github.com/Mankeya/goops/internal/platform/id"
@@ -75,15 +77,20 @@ func TestServer_EndToEnd(t *testing.T) {
 	pool := dbtest.New(t)
 	cfg := config.Config{JWTSecret: []byte("0123456789abcdef0123456789abcdef"), Environment: config.EnvDevelopment}
 	reg := metrics.New("test")
-	h, err := newHandler(pool, cfg, slog.New(slog.DiscardHandler), reg)
+	a, err := newApp(pool, cfg, slog.New(slog.DiscardHandler), reg, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer(a.handler)
 	t.Cleanup(srv.Close)
 
 	anon := newClient(t, srv.URL)
 	anon.expect("GET", "/healthz", "", 200)
+	// Not ready until the result partitions for today and tomorrow exist (ADR 0008).
+	anon.expect("GET", "/readyz", "", 503)
+	if err := a.maintenance.RunNow(context.Background(), checks.TaskPartitions); err != nil {
+		t.Fatal(err)
+	}
 	anon.expect("GET", "/readyz", "", 200)
 
 	// Bootstrap: first registration creates the admin, the second is refused.

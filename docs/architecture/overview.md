@@ -34,7 +34,8 @@ flowchart TB
 | `internal/auth` | `users`, `refresh_tokens` | `/api/v1/auth/*` | bootstrap-only register, login, refresh rotation, logout, me (ADR 0007) |
 | `internal/networks` | `networks` | `/api/v1/networks` | seeded `default` network with a well-known id (ADR 0013) |
 | `internal/devices` | `devices` | `/api/v1/devices` | unique `(network_id, host)`; `status` is engine-owned |
-| `internal/platform/audit` | `audit_events` | - | append-only log of security and admin actions |
+| `internal/platform/audit` | `audit_events` | - | append-only log of security and admin actions; kept 1 year |
+| `internal/platform/maintenance` | `maintenance_state` | - | runs upkeep tasks registered by modules under per-task advisory locks: partitions, rollups, retention (ADR 0008) |
 
 Request path: generated router (`internal/api/gen`, from `api/openapi.yaml`) → middleware (request id → recover → logging → security headers → client IP → authenticate) → module handler → service (`principal.Authorize`, deny by default) → store (pgx, parameterized SQL). `cmd/goops-server` composes the module handlers into `gen.ServerInterface`, so a route missing from the code does not compile.
 
@@ -45,7 +46,7 @@ Authentication never rejects in middleware: it only attaches the principal from 
 - Dependency direction: `transport → service → store`. Lower layers never import higher ones.
 - A module owns its tables; no cross-module SQL. Cross-module calls go through interfaces defined by the caller.
 - `cmd/goops-agent` imports neither database nor HTTP-router packages (profile isolation rule).
-- Cross-cutting code only in `internal/platform/` (config, db, httpserver, principal, audit, page, validation, id, version); no business rules there.
+- Cross-cutting code only in `internal/platform/` (config, db, httpserver, metrics, maintenance, principal, audit, page, validation, id, version); no business rules there.
 - File set per module: `model.go`, `service.go`, `store.go`, `store_pg.go`, `http.go`, `module.go` + tests (ADR 0002).
 
 ## Surfaces
