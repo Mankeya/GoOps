@@ -6,11 +6,13 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Mankeya/goops/internal/platform/id"
+	"github.com/Mankeya/goops/internal/platform/maintenance"
 )
 
 // Results.
@@ -66,4 +68,12 @@ func WithSourceIP(ctx context.Context, ip netip.Addr) context.Context {
 func SourceIP(ctx context.Context) netip.Addr {
 	ip, _ := ctx.Value(ipKey{}).(netip.Addr)
 	return ip
+}
+
+// Retention is how long audit events are kept (ADR 0014).
+const Retention = 365 * 24 * time.Hour
+
+// RegisterMaintenance adds the daily purge of audit events past retention (ADR 0008).
+func RegisterMaintenance(r *maintenance.Runner) {
+	r.Add(r.DeleteOlderThan("audit-events", "audit_events", "created_at", Retention))
 }

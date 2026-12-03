@@ -15,6 +15,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BreakerState.
+const (
+	BreakerStateClosed  BreakerState = "closed"
+	BreakerStateExpired BreakerState = "expired"
+	BreakerStateOpen    BreakerState = "open"
+)
+
+// Valid indicates whether the value is a known member of the BreakerState enum.
+func (e BreakerState) Valid() bool {
+	switch e {
+	case BreakerStateClosed:
+		return true
+	case BreakerStateExpired:
+		return true
+	case BreakerStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckOutcome.
 const (
 	CheckOutcomeError   CheckOutcome = "error"
@@ -43,6 +64,7 @@ func (e CheckOutcome) Valid() bool {
 const (
 	CheckReasonDns             CheckReason = "dns"
 	CheckReasonDnsUnavailable  CheckReason = "dns_unavailable"
+	CheckReasonHttpStatus      CheckReason = "http_status"
 	CheckReasonIcmpUnavailable CheckReason = "icmp_unavailable"
 	CheckReasonNoReply         CheckReason = "no_reply"
 	CheckReasonOther           CheckReason = "other"
@@ -52,6 +74,7 @@ const (
 	CheckReasonStale           CheckReason = "stale"
 	CheckReasonTargetDenied    CheckReason = "target_denied"
 	CheckReasonTimeout         CheckReason = "timeout"
+	CheckReasonTls             CheckReason = "tls"
 	CheckReasonUnreachable     CheckReason = "unreachable"
 )
 
@@ -61,6 +84,8 @@ func (e CheckReason) Valid() bool {
 	case CheckReasonDns:
 		return true
 	case CheckReasonDnsUnavailable:
+		return true
+	case CheckReasonHttpStatus:
 		return true
 	case CheckReasonIcmpUnavailable:
 		return true
@@ -79,6 +104,8 @@ func (e CheckReason) Valid() bool {
 	case CheckReasonTargetDenied:
 		return true
 	case CheckReasonTimeout:
+		return true
+	case CheckReasonTls:
 		return true
 	case CheckReasonUnreachable:
 		return true
@@ -110,16 +137,19 @@ func (e CheckStatus) Valid() bool {
 
 // Defines values for CheckType.
 const (
-	Icmp CheckType = "icmp"
-	Tcp  CheckType = "tcp"
+	CheckTypeHttp CheckType = "http"
+	CheckTypeIcmp CheckType = "icmp"
+	CheckTypeTcp  CheckType = "tcp"
 )
 
 // Valid indicates whether the value is a known member of the CheckType enum.
 func (e CheckType) Valid() bool {
 	switch e {
-	case Icmp:
+	case CheckTypeHttp:
 		return true
-	case Tcp:
+	case CheckTypeIcmp:
+		return true
+	case CheckTypeTcp:
 		return true
 	default:
 		return false
@@ -210,6 +240,42 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for HttpScheme.
+const (
+	HttpSchemeHttp  HttpScheme = "http"
+	HttpSchemeHttps HttpScheme = "https"
+)
+
+// Valid indicates whether the value is a known member of the HttpScheme enum.
+func (e HttpScheme) Valid() bool {
+	switch e {
+	case HttpSchemeHttp:
+		return true
+	case HttpSchemeHttps:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProbeBreakerDependency.
+const (
+	ProbeBreakerDependencyDns  ProbeBreakerDependency = "dns"
+	ProbeBreakerDependencyIcmp ProbeBreakerDependency = "icmp"
+)
+
+// Valid indicates whether the value is a known member of the ProbeBreakerDependency enum.
+func (e ProbeBreakerDependency) Valid() bool {
+	switch e {
+	case ProbeBreakerDependencyDns:
+		return true
+	case ProbeBreakerDependencyIcmp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	RoleAdmin Role = "admin"
@@ -228,6 +294,9 @@ func (e Role) Valid() bool {
 	}
 }
 
+// BreakerState defines model for BreakerState.
+type BreakerState string
+
 // Check defines model for Check.
 type Check struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -239,6 +308,16 @@ type Check struct {
 	Echoes  *int `json:"echoes,omitempty"`
 	Enabled bool `json:"enabled"`
 
+	// ExpectedStatusMax Highest status code that counts as ok (http only)
+	//
+	// Example: 399
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin Lowest status code that counts as ok (http only)
+	//
+	// Example: 200
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+
 	// FailThreshold Consecutive fail/timeout results that confirm down
 	//
 	// Example: 3
@@ -248,7 +327,12 @@ type Check struct {
 	// IntervalSeconds Example: 60
 	IntervalSeconds int `json:"intervalSeconds"`
 
-	// Port TCP port (tcp only)
+	// Path Request path and optional query (http only)
+	//
+	// Example: /health
+	Path *string `json:"path,omitempty"`
+
+	// Port TCP port (tcp and http)
 	//
 	// Example: 443
 	Port *int `json:"port,omitempty"`
@@ -256,35 +340,54 @@ type Check struct {
 	// RecoverThreshold Consecutive ok results that confirm up again
 	//
 	// Example: 2
-	RecoverThreshold int `json:"recoverThreshold"`
+	RecoverThreshold int         `json:"recoverThreshold"`
+	Scheme           *HttpScheme `json:"scheme,omitempty"`
 
 	// State Current confirmed state, written by the Monitor Engine. A check without a result for
 	// 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
 	State CheckState `json:"state"`
 
 	// TimeoutSeconds Example: 5
-	TimeoutSeconds int       `json:"timeoutSeconds"`
-	Type           CheckType `json:"type"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	TimeoutSeconds int `json:"timeoutSeconds"`
+
+	// TlsVerify Certificate chain and name are verified (https only, ADR 0020)
+	TlsVerify *bool     `json:"tlsVerify,omitempty"`
+	Type      CheckType `json:"type"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // CheckCreate defines model for CheckCreate.
 type CheckCreate struct {
 	// Echoes icmp only; (echoes - 1) x 200 ms must be lower than the timeout
-	Echoes        *int  `json:"echoes,omitempty"`
-	Enabled       *bool `json:"enabled,omitempty"`
-	FailThreshold *int  `json:"failThreshold,omitempty"`
+	Echoes  *int  `json:"echoes,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// ExpectedStatusMax http only; highest status that counts as ok (3xx is not followed). Default 399
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin http only; lowest status that counts as ok. Default 200
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+	FailThreshold     *int `json:"failThreshold,omitempty"`
 
 	// IntervalSeconds Default copied from the device
 	IntervalSeconds *int `json:"intervalSeconds,omitempty"`
 
-	// Port Required for tcp, not allowed for icmp
+	// Path http only; request path and optional query, printable ASCII without spaces or '#'. Default /
+	Path *string `json:"path,omitempty"`
+
+	// Port Required for tcp; for http defaults to 80 or 443 from the scheme; not allowed for icmp
 	Port             *int `json:"port,omitempty"`
 	RecoverThreshold *int `json:"recoverThreshold,omitempty"`
 
+	// Scheme Required for http, not allowed otherwise
+	Scheme *HttpScheme `json:"scheme,omitempty"`
+
 	// TimeoutSeconds Must be lower than intervalSeconds; default copied from the device
-	TimeoutSeconds *int      `json:"timeoutSeconds,omitempty"`
-	Type           CheckType `json:"type"`
+	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
+
+	// TlsVerify https only; false skips certificate verification (self-signed device web UIs). Default true
+	TlsVerify *bool     `json:"tlsVerify,omitempty"`
+	Type      CheckType `json:"type"`
 }
 
 // CheckList defines model for CheckList.
@@ -299,6 +402,68 @@ type CheckOutcome string
 // CheckReason Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
 type CheckReason string
 
+// CheckResult One probe run (ADR 0017). Metrics are null when the run did not measure them.
+type CheckResult struct {
+	At time.Time `json:"at"`
+
+	// DnsStale The resolver failed and the last good address (up to 24 h old) was used (ADR 0019)
+	DnsStale bool `json:"dnsStale"`
+
+	// HttpStatus Response status code (http)
+	//
+	// Example: 200
+	HttpStatus *int `json:"httpStatus"`
+
+	// JitterMs Mean absolute difference of consecutive RTTs (icmp, 2 or more replies)
+	JitterMs *float64 `json:"jitterMs"`
+
+	// LatencyMs Connect time (tcp), average RTT (icmp) or time to response headers (http)
+	LatencyMs *float64 `json:"latencyMs"`
+
+	// LossPct Lost echoes in percent (icmp)
+	LossPct *float64     `json:"lossPct"`
+	Outcome CheckOutcome `json:"outcome"`
+	Reason  *CheckReason `json:"reason"`
+
+	// ResolvedIp Address probed (the host itself when it is an IP address); null when resolution failed
+	//
+	// Example: 10.0.0.7
+	ResolvedIp *string  `json:"resolvedIp"`
+	RttMaxMs   *float64 `json:"rttMaxMs"`
+	RttMinMs   *float64 `json:"rttMinMs"`
+
+	// TlsCertExpiresAt Expiry of the server certificate (https), also when verification failed or is off
+	TlsCertExpiresAt *time.Time `json:"tlsCertExpiresAt"`
+}
+
+// CheckResultList defines model for CheckResultList.
+type CheckResultList struct {
+	Items      []CheckResult `json:"items"`
+	NextCursor *string       `json:"nextCursor"`
+}
+
+// CheckRollup defines model for CheckRollup.
+type CheckRollup struct {
+	// Bucket Start of the hour (UTC)
+	Bucket time.Time `json:"bucket"`
+
+	// Errors Runs the probe could not measure; not counted against availability
+	Errors       int      `json:"errors"`
+	Fail         int      `json:"fail"`
+	LatencyAvgMs *float64 `json:"latencyAvgMs"`
+	LatencyMaxMs *float64 `json:"latencyMaxMs"`
+	LatencyMinMs *float64 `json:"latencyMinMs"`
+	LossAvgPct   *float64 `json:"lossAvgPct"`
+	Ok           int      `json:"ok"`
+	Results      int      `json:"results"`
+	Timeouts     int      `json:"timeouts"`
+}
+
+// CheckRollupList defines model for CheckRollupList.
+type CheckRollupList struct {
+	Items []CheckRollup `json:"items"`
+}
+
 // CheckState Current confirmed state, written by the Monitor Engine. A check without a result for
 // 3 intervals is reported `unknown` with reason `stale`, even before the engine writes it.
 type CheckState struct {
@@ -306,7 +471,7 @@ type CheckState struct {
 	LastOutcome  *CheckOutcome `json:"lastOutcome"`
 	LastResultAt *time.Time    `json:"lastResultAt"`
 
-	// LatencyMs Connect time (tcp) or average RTT (icmp) of the last result
+	// LatencyMs Connect time (tcp), average RTT (icmp) or time to response headers (http) of the last result
 	LatencyMs *float64     `json:"latencyMs"`
 	Reason    *CheckReason `json:"reason"`
 
@@ -318,18 +483,47 @@ type CheckState struct {
 // CheckStatus defines model for CheckStatus.
 type CheckStatus string
 
+// CheckTransition defines model for CheckTransition.
+type CheckTransition struct {
+	At     time.Time    `json:"at"`
+	From   CheckStatus  `json:"from"`
+	Reason *CheckReason `json:"reason"`
+	To     CheckStatus  `json:"to"`
+}
+
+// CheckTransitionList defines model for CheckTransitionList.
+type CheckTransitionList struct {
+	Items      []CheckTransition `json:"items"`
+	NextCursor *string           `json:"nextCursor"`
+}
+
 // CheckType defines model for CheckType.
 type CheckType string
 
 // CheckUpdate defines model for CheckUpdate.
 type CheckUpdate struct {
-	Echoes           *int  `json:"echoes,omitempty"`
-	Enabled          *bool `json:"enabled,omitempty"`
-	FailThreshold    *int  `json:"failThreshold,omitempty"`
-	IntervalSeconds  *int  `json:"intervalSeconds,omitempty"`
-	Port             *int  `json:"port,omitempty"`
-	RecoverThreshold *int  `json:"recoverThreshold,omitempty"`
-	TimeoutSeconds   *int  `json:"timeoutSeconds,omitempty"`
+	Echoes  *int  `json:"echoes,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// ExpectedStatusMax http only
+	ExpectedStatusMax *int `json:"expectedStatusMax,omitempty"`
+
+	// ExpectedStatusMin http only
+	ExpectedStatusMin *int `json:"expectedStatusMin,omitempty"`
+	FailThreshold     *int `json:"failThreshold,omitempty"`
+	IntervalSeconds   *int `json:"intervalSeconds,omitempty"`
+
+	// Path http only
+	Path             *string `json:"path,omitempty"`
+	Port             *int    `json:"port,omitempty"`
+	RecoverThreshold *int    `json:"recoverThreshold,omitempty"`
+
+	// Scheme http only; the port is kept
+	Scheme         *HttpScheme `json:"scheme,omitempty"`
+	TimeoutSeconds *int        `json:"timeoutSeconds,omitempty"`
+
+	// TlsVerify https only
+	TlsVerify *bool `json:"tlsVerify,omitempty"`
 }
 
 // Device defines model for Device.
@@ -342,8 +536,11 @@ type Device struct {
 	// Host IP address (canonical form) or DNS hostname (lower-case); unique per network
 	//
 	// Example: 10.0.0.1
-	Host string             `json:"host"`
-	Id   openapi_types.UUID `json:"id"`
+	Host string `json:"host"`
+
+	// IcmpBlocked An icmp check is down while a tcp check is up, so the device counts as up (ICMP likely filtered, ADR 0017)
+	IcmpBlocked bool               `json:"icmpBlocked"`
+	Id          openapi_types.UUID `json:"id"`
 
 	// IntervalSeconds Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
 	//
@@ -429,6 +626,9 @@ type Health struct {
 // HealthStatus Example: up
 type HealthStatus string
 
+// HttpScheme defines model for HttpScheme.
+type HttpScheme string
+
 // Network defines model for Network.
 type Network struct {
 	CreatedAt   time.Time          `json:"createdAt"`
@@ -453,6 +653,32 @@ type NetworkCreate struct {
 type NetworkList struct {
 	Items      []Network `json:"items"`
 	NextCursor *string   `json:"nextCursor"`
+}
+
+// ProbeBreaker defines model for ProbeBreaker.
+type ProbeBreaker struct {
+	Dependency ProbeBreakerDependency `json:"dependency"`
+	Since      time.Time              `json:"since"`
+	State      BreakerState           `json:"state"`
+}
+
+// ProbeBreakerDependency defines model for ProbeBreaker.Dependency.
+type ProbeBreakerDependency string
+
+// ProbeStatus defines model for ProbeStatus.
+type ProbeStatus struct {
+	Breakers []ProbeBreaker `json:"breakers"`
+
+	// Checks Enabled checks scheduled by this process (0 when not leader)
+	Checks int `json:"checks"`
+
+	// IcmpAvailable Last ICMP self-test; null before the first one
+	IcmpAvailable *bool      `json:"icmpAvailable"`
+	IcmpTestedAt  *time.Time `json:"icmpTestedAt"`
+
+	// Leader This process runs the Monitor Engine
+	Leader      bool       `json:"leader"`
+	LeaderSince *time.Time `json:"leaderSince"`
 }
 
 // Problem RFC 9457 problem details with GoOps extensions
@@ -516,11 +742,20 @@ type Cursor = string
 // DeviceId defines model for deviceId.
 type DeviceId = openapi_types.UUID
 
+// From defines model for from.
+type From = time.Time
+
 // Limit defines model for limit.
 type Limit = int
 
 // NetworkId defines model for networkId.
 type NetworkId = openapi_types.UUID
+
+// ResultsLimit defines model for resultsLimit.
+type ResultsLimit = int
+
+// To defines model for to.
+type To = time.Time
 
 // BadRequest RFC 9457 problem details with GoOps extensions
 type BadRequest = Problem
@@ -542,6 +777,39 @@ type Unauthorized = Problem
 
 // UnprocessableContent RFC 9457 problem details with GoOps extensions
 type UnprocessableContent = Problem
+
+// ListCheckResultsParams defines parameters for ListCheckResults.
+type ListCheckResultsParams struct {
+	// From Start of the window, inclusive (RFC 3339)
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the window, exclusive (RFC 3339); default now
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+
+	// Limit Page size (default 500, max 1000)
+	Limit *ResultsLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `nextCursor`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListCheckRollupsParams defines parameters for ListCheckRollups.
+type ListCheckRollupsParams struct {
+	// From Start of the window, inclusive (RFC 3339)
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the window, exclusive (RFC 3339); default now
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListCheckTransitionsParams defines parameters for ListCheckTransitions.
+type ListCheckTransitionsParams struct {
+	// Limit Page size (default 50, max 200)
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `nextCursor`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // ListDevicesParams defines parameters for ListDevices.
 type ListDevicesParams struct {
@@ -626,6 +894,15 @@ type ServerInterface interface {
 	// UpdateCheck Partially update a check (admin)
 	// (PATCH /api/v1/checks/{checkId})
 	UpdateCheck(w http.ResponseWriter, r *http.Request, checkId CheckId)
+	// ListCheckResults Raw results of a check, newest first
+	// (GET /api/v1/checks/{checkId}/results)
+	ListCheckResults(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckResultsParams)
+	// ListCheckRollups Hourly aggregates of a check, oldest first
+	// (GET /api/v1/checks/{checkId}/rollups)
+	ListCheckRollups(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckRollupsParams)
+	// ListCheckTransitions Confirmed state changes of a check, newest first
+	// (GET /api/v1/checks/{checkId}/transitions)
+	ListCheckTransitions(w http.ResponseWriter, r *http.Request, checkId CheckId, params ListCheckTransitionsParams)
 	// ListDevices List devices
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request, params ListDevicesParams)
@@ -656,6 +933,9 @@ type ServerInterface interface {
 	// GetNetwork Get a network
 	// (GET /api/v1/networks/{networkId})
 	GetNetwork(w http.ResponseWriter, r *http.Request, networkId NetworkId)
+	// GetProbeStatus Health of the server probe as seen by this process
+	// (GET /api/v1/probe)
+	GetProbeStatus(w http.ResponseWriter, r *http.Request)
 	// GetHealthz Process liveness
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -812,6 +1092,197 @@ func (siw *ServerInterfaceWrapper) UpdateCheck(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCheck(w, r, checkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckResults operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckResultsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckResults(w, r, checkId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckRollups operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckRollups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckRollupsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckRollups(w, r, checkId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCheckTransitions operation middleware
+func (siw *ServerInterfaceWrapper) ListCheckTransitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId CheckId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCheckTransitionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCheckTransitions(w, r, checkId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1165,6 +1636,20 @@ func (siw *ServerInterfaceWrapper) GetNetwork(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetProbeStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetProbeStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProbeStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealthz operation middleware
 func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Request) {
 
@@ -1333,6 +1818,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.DeleteCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.GetCheck)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/checks/{checkId}", wrapper.UpdateCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/results", wrapper.ListCheckResults)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/rollups", wrapper.ListCheckRollups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks/{checkId}/transitions", wrapper.ListCheckTransitions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/probe", wrapper.GetProbeStatus)
 
 	return m
 }

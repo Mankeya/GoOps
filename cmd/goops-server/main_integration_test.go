@@ -12,12 +12,15 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Mankeya/goops/internal/checks"
 	"github.com/Mankeya/goops/internal/platform/config"
 	"github.com/Mankeya/goops/internal/platform/db/dbtest"
 	"github.com/Mankeya/goops/internal/platform/id"
+	"github.com/Mankeya/goops/internal/platform/metrics"
 )
 
 const (
@@ -73,15 +76,21 @@ func (c *client) expect(method, path, body string, want int) map[string]any {
 func TestServer_EndToEnd(t *testing.T) {
 	pool := dbtest.New(t)
 	cfg := config.Config{JWTSecret: []byte("0123456789abcdef0123456789abcdef"), Environment: config.EnvDevelopment}
-	h, err := newHandler(pool, cfg, slog.New(slog.DiscardHandler))
+	reg := metrics.New("test")
+	a, err := newApp(pool, cfg, slog.New(slog.DiscardHandler), reg, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer(a.handler)
 	t.Cleanup(srv.Close)
 
 	anon := newClient(t, srv.URL)
 	anon.expect("GET", "/healthz", "", 200)
+	// Not ready until the result partitions for today and tomorrow exist (ADR 0008).
+	anon.expect("GET", "/readyz", "", 503)
+	if err := a.maintenance.RunNow(context.Background(), checks.TaskPartitions); err != nil {
+		t.Fatal(err)
+	}
 	anon.expect("GET", "/readyz", "", 200)
 
 	// Bootstrap: first registration creates the admin, the second is refused.
@@ -154,6 +163,10 @@ func TestServer_EndToEnd(t *testing.T) {
 		{"GET", devicePath + "/checks", "", false},
 		{"POST", devicePath + "/checks", `{"type":"tcp","port":22}`, true},
 		{"GET", checkPath, "", false},
+		{"GET", checkPath + "/results", "", false},
+		{"GET", checkPath + "/rollups", "", false},
+		{"GET", checkPath + "/transitions", "", false},
+		{"GET", "/api/v1/probe", "", false},
 		{"PATCH", checkPath, `{"enabled":false}`, true},
 		{"DELETE", checkPath, "", true},
 		{"DELETE", devicePath, "", true},
@@ -181,6 +194,12 @@ func TestServer_EndToEnd(t *testing.T) {
 	admin2.expect("GET", checkPath, "", 404) // checks are deleted with their device
 	admin2.expect("POST", "/api/v1/auth/logout", "", 204)
 	admin2.expect("POST", "/api/v1/auth/refresh", "", 401)
+
+	// Platform metrics (ADR 0015): requests are labelled by route pattern.
+	if n, ok := reg.Value("goops_http_requests_total",
+		map[string]string{"route": "/api/v1/devices/{deviceId}", "method": "GET", "code_class": "2xx"}); !ok || n < 1 {
+		t.Fatalf("device GET requests metric = %v, %v", n, ok)
+	}
 }
 
 // cloneJar copies the cookies of c (simulates a stolen refresh token).

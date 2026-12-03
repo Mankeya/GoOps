@@ -22,6 +22,7 @@ tags:
   - name: networks
   - name: devices
   - name: checks
+  - name: probe
 paths:
   /healthz:
     get:
@@ -508,6 +509,111 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+  /api/v1/checks/{checkId}/results:
+    parameters:
+      - $ref: '#/components/parameters/checkId'
+    get:
+      operationId: listCheckResults
+      summary: Raw results of a check, newest first
+      description: |
+        Raw results are kept 14 days (ADR 0008). The window `[from, to)` defaults to the last hour
+        and may span at most 48 hours; use `/rollups` for longer ranges. Pages go back in time.
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - $ref: '#/components/parameters/resultsLimit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        "200":
+          description: A page of results, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckResultList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /api/v1/checks/{checkId}/rollups:
+    parameters:
+      - $ref: '#/components/parameters/checkId'
+    get:
+      operationId: listCheckRollups
+      summary: Hourly aggregates of a check, oldest first
+      description: |
+        One row per complete hour that has results, kept 400 days (ADR 0008). An hour is
+        aggregated a few minutes after it ends. The window `[from, to)` defaults to the
+        last 24 hours and may span at most 31 days (at most 744 rows, so no paging).
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+      responses:
+        "200":
+          description: Hourly rows in time order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckRollupList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /api/v1/checks/{checkId}/transitions:
+    parameters:
+      - $ref: '#/components/parameters/checkId'
+    get:
+      operationId: listCheckTransitions
+      summary: Confirmed state changes of a check, newest first
+      description: Kept 2 years (ADR 0017). Each change is stamped at the first result of the streak that confirmed it.
+      tags: [checks]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        "200":
+          description: A page of transitions, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckTransitionList'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /api/v1/probe:
+    get:
+      operationId: getProbeStatus
+      summary: Health of the server probe as seen by this process
+      description: |
+        Whether this process leads the Monitor Engine (ADR 0018), the ICMP self-test (ADR 0016)
+        and the DNS and ICMP breakers (ADR 0019). A process that does not lead reports
+        `leader: false`; its breakers see no results and stay `closed`.
+      tags: [probe]
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Probe status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbeStatus'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
 
 components:
   securitySchemes:
@@ -571,6 +677,29 @@ components:
       schema:
         type: string
         format: uuid
+    from:
+      name: from
+      in: query
+      description: Start of the window, inclusive (RFC 3339)
+      schema:
+        type: string
+        format: date-time
+    to:
+      name: to
+      in: query
+      description: End of the window, exclusive (RFC 3339); default now
+      schema:
+        type: string
+        format: date-time
+    resultsLimit:
+      name: limit
+      in: query
+      description: Page size (default 500, max 1000)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 500
   schemas:
     Health:
       type: object
@@ -685,7 +814,7 @@ components:
       enum: [up, down, unknown]
     Device:
       type: object
-      required: [id, networkId, name, host, type, group, method, intervalSeconds, timeoutSeconds, status, createdAt, updatedAt]
+      required: [id, networkId, name, host, type, group, method, intervalSeconds, timeoutSeconds, status, icmpBlocked, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -717,6 +846,9 @@ components:
           description: Default for checks created later without their own value; existing checks keep theirs (ADR 0017)
         status:
           $ref: '#/components/schemas/DeviceStatus'
+        icmpBlocked:
+          type: boolean
+          description: An icmp check is down while a tcp check is up, so the device counts as up (ICMP likely filtered, ADR 0017)
         createdAt:
           type: string
           format: date-time
@@ -801,7 +933,11 @@ components:
           nullable: true
     CheckType:
       type: string
-      enum: [icmp, tcp]
+      enum: [icmp, tcp, http]
+    HttpScheme:
+      type: string
+      enum: [http, https]
+      x-enum-varnames: [HttpSchemeHttp, HttpSchemeHttps]
     CheckStatus:
       type: string
       enum: [up, down, unknown]
@@ -811,7 +947,7 @@ components:
     CheckReason:
       type: string
       description: Why a result or state is what it is (ADR 0017/0019). Clients must tolerate new values.
-      enum: [no_reply, refused, unreachable, timeout, dns, dns_unavailable, icmp_unavailable, target_denied, probe_error, probe_degraded, stale, other]
+      enum: [no_reply, refused, unreachable, timeout, dns, dns_unavailable, icmp_unavailable, target_denied, probe_error, probe_degraded, stale, http_status, tls, other]
     CheckState:
       type: object
       description: |
@@ -841,7 +977,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: Connect time (tcp) or average RTT (icmp) of the last result
+          description: Connect time (tcp), average RTT (icmp) or time to response headers (http) of the last result
         flapping:
           type: boolean
     Check:
@@ -858,12 +994,29 @@ components:
           $ref: '#/components/schemas/CheckType'
         port:
           type: integer
-          description: TCP port (tcp only)
+          description: TCP port (tcp and http)
           example: 443
         echoes:
           type: integer
           description: Echo requests per run (icmp only)
           example: 3
+        scheme:
+          $ref: '#/components/schemas/HttpScheme'
+        path:
+          type: string
+          description: Request path and optional query (http only)
+          example: /health
+        tlsVerify:
+          type: boolean
+          description: Certificate chain and name are verified (https only, ADR 0020)
+        expectedStatusMin:
+          type: integer
+          description: Lowest status code that counts as ok (http only)
+          example: 200
+        expectedStatusMax:
+          type: integer
+          description: Highest status code that counts as ok (http only)
+          example: 399
         intervalSeconds:
           type: integer
           example: 60
@@ -899,13 +1052,36 @@ components:
           type: integer
           minimum: 1
           maximum: 65535
-          description: Required for tcp, not allowed for icmp
+          description: Required for tcp; for http defaults to 80 or 443 from the scheme; not allowed for icmp
         echoes:
           type: integer
           minimum: 1
           maximum: 10
           default: 3
           description: icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+        scheme:
+          allOf:
+            - $ref: '#/components/schemas/HttpScheme'
+          description: Required for http, not allowed otherwise
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^/[!-"$-~]*$'
+          description: http only; request path and optional query, printable ASCII without spaces or '#'. Default /
+        tlsVerify:
+          type: boolean
+          description: https only; false skips certificate verification (self-signed device web UIs). Default true
+        expectedStatusMin:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only; lowest status that counts as ok. Default 200
+        expectedStatusMax:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only; highest status that counts as ok (3xx is not followed). Default 399
         intervalSeconds:
           type: integer
           minimum: 10
@@ -942,6 +1118,29 @@ components:
           type: integer
           minimum: 1
           maximum: 10
+        scheme:
+          allOf:
+            - $ref: '#/components/schemas/HttpScheme'
+          description: http only; the port is kept
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '^/[!-"$-~]*$'
+          description: http only
+        tlsVerify:
+          type: boolean
+          description: https only
+        expectedStatusMin:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only
+        expectedStatusMax:
+          type: integer
+          minimum: 100
+          maximum: 599
+          description: http only
         intervalSeconds:
           type: integer
           minimum: 10
@@ -971,6 +1170,183 @@ components:
         nextCursor:
           type: string
           nullable: true
+    CheckResult:
+      type: object
+      description: One probe run (ADR 0017). Metrics are null when the run did not measure them.
+      required: [at, outcome, reason, latencyMs, rttMinMs, rttMaxMs, jitterMs, lossPct, resolvedIp, dnsStale, httpStatus, tlsCertExpiresAt]
+      properties:
+        at:
+          type: string
+          format: date-time
+        outcome:
+          $ref: '#/components/schemas/CheckOutcome'
+        reason:
+          allOf:
+            - $ref: '#/components/schemas/CheckReason'
+          nullable: true
+        latencyMs:
+          type: number
+          format: double
+          nullable: true
+          description: Connect time (tcp), average RTT (icmp) or time to response headers (http)
+        rttMinMs:
+          type: number
+          format: double
+          nullable: true
+        rttMaxMs:
+          type: number
+          format: double
+          nullable: true
+        jitterMs:
+          type: number
+          format: double
+          nullable: true
+          description: Mean absolute difference of consecutive RTTs (icmp, 2 or more replies)
+        lossPct:
+          type: number
+          format: double
+          nullable: true
+          description: Lost echoes in percent (icmp)
+        resolvedIp:
+          type: string
+          nullable: true
+          description: Address probed (the host itself when it is an IP address); null when resolution failed
+          example: 10.0.0.7
+        dnsStale:
+          type: boolean
+          description: The resolver failed and the last good address (up to 24 h old) was used (ADR 0019)
+        httpStatus:
+          type: integer
+          nullable: true
+          description: Response status code (http)
+          example: 200
+        tlsCertExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Expiry of the server certificate (https), also when verification failed or is off
+    CheckResultList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckResult'
+        nextCursor:
+          type: string
+          nullable: true
+    CheckRollup:
+      type: object
+      required: [bucket, results, ok, fail, timeouts, errors, latencyAvgMs, latencyMinMs, latencyMaxMs, lossAvgPct]
+      properties:
+        bucket:
+          type: string
+          format: date-time
+          description: Start of the hour (UTC)
+        results:
+          type: integer
+        ok:
+          type: integer
+        fail:
+          type: integer
+        timeouts:
+          type: integer
+        errors:
+          type: integer
+          description: Runs the probe could not measure; not counted against availability
+        latencyAvgMs:
+          type: number
+          format: double
+          nullable: true
+        latencyMinMs:
+          type: number
+          format: double
+          nullable: true
+        latencyMaxMs:
+          type: number
+          format: double
+          nullable: true
+        lossAvgPct:
+          type: number
+          format: double
+          nullable: true
+    CheckRollupList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckRollup'
+    CheckTransition:
+      type: object
+      required: [at, from, to, reason]
+      properties:
+        at:
+          type: string
+          format: date-time
+        from:
+          $ref: '#/components/schemas/CheckStatus'
+        to:
+          $ref: '#/components/schemas/CheckStatus'
+        reason:
+          allOf:
+            - $ref: '#/components/schemas/CheckReason'
+          nullable: true
+    CheckTransitionList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckTransition'
+        nextCursor:
+          type: string
+          nullable: true
+    BreakerState:
+      type: string
+      enum: [closed, open, expired]
+      x-enum-varnames: [BreakerStateClosed, BreakerStateOpen, BreakerStateExpired]
+    ProbeBreaker:
+      type: object
+      required: [dependency, state, since]
+      properties:
+        dependency:
+          type: string
+          enum: [dns, icmp]
+        state:
+          $ref: '#/components/schemas/BreakerState'
+        since:
+          type: string
+          format: date-time
+    ProbeStatus:
+      type: object
+      required: [leader, leaderSince, checks, icmpAvailable, icmpTestedAt, breakers]
+      properties:
+        leader:
+          type: boolean
+          description: This process runs the Monitor Engine
+        leaderSince:
+          type: string
+          format: date-time
+          nullable: true
+        checks:
+          type: integer
+          description: Enabled checks scheduled by this process (0 when not leader)
+        icmpAvailable:
+          type: boolean
+          nullable: true
+          description: Last ICMP self-test; null before the first one
+        icmpTestedAt:
+          type: string
+          format: date-time
+          nullable: true
+        breakers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProbeBreaker'
     FieldError:
       type: object
       required: [field, code, message]

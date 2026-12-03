@@ -7,8 +7,7 @@ Unified Network Management Platform: monitor devices, services and metrics acros
 | Feature | Status |
 |---|---|
 | Device registration and management, networks (sites), authentication | Done (v0.1) |
-| ICMP / TCP monitoring | Planned (v0.2) |
-| HTTP/HTTPS availability checks | Planned (v0.2) |
+| ICMP / TCP / HTTP(S) monitoring: state, history, hourly rollups | Done (v0.2, unreleased) |
 | Dashboard (Flutter Web) | Planned (v0.3) |
 | Desktop and mobile apps | Planned (v0.4) |
 | Go agent (CPU, RAM, disk, services) | Planned (v0.5) |
@@ -39,7 +38,7 @@ cd goops
 cp .env.example .env        # set POSTGRES_PASSWORD (also in DATABASE_URL) and JWT_SECRET
 make up                     # PostgreSQL 17 in Docker
 make migrate                # apply db/migrations
-make run                    # API on http://127.0.0.1:8080
+make run                    # API on http://127.0.0.1:8080, metrics on http://127.0.0.1:8081/metrics
 ```
 
 Requires: Go 1.27+, GNU Make, Docker Desktop, Node (for `api-check`). Windows notes: see [ADR 0012](docs/decisions/0012-windows-toolchain.md).
@@ -56,6 +55,11 @@ curl -s "${J[@]}" -X POST $B/api/v1/auth/login    -d '{"email":"admin@example.co
 curl -s "${J[@]}" -X POST $B/api/v1/devices \
   -d '{"networkId":"00000000-0000-7000-8000-000000000001","name":"core-sw-01","host":"10.0.0.1","type":"switch","method":"agentless"}'
 curl -s "${J[@]}" "$B/api/v1/devices?limit=50"
+# Monitor it (any device id from above); state, results and transitions follow.
+curl -s "${J[@]}" -X POST $B/api/v1/devices/$DEVICE_ID/checks -d '{"type":"tcp","port":22,"intervalSeconds":30}'
+curl -s "${J[@]}" -X POST $B/api/v1/devices/$DEVICE_ID/checks -d '{"type":"http","scheme":"https","path":"/health"}'
+curl -s "${J[@]}" "$B/api/v1/checks/$CHECK_ID/results"
+curl -s "${J[@]}" "$B/api/v1/probe"
 ```
 
 Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `application/problem+json` with a stable `code`.
@@ -69,6 +73,7 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 | PostgreSQL 17 + pgx + goose | State, metrics, events, migrations | [ADR 0005](docs/decisions/0005-postgres-driver-and-migrations.md) |
 | OpenAPI + Redocly + oapi-codegen | Contract-first API | [ADR 0006](docs/decisions/0006-openapi-tooling.md) |
 | golang-jwt + bcrypt (x/crypto) | Access tokens, password hashing | [ADR 0007](docs/decisions/0007-authentication.md) |
+| Prometheus client_golang | Platform metrics at `/metrics` on a separate local listener | [ADR 0015](docs/decisions/0015-platform-metrics.md) |
 | Docker Compose, GitHub Actions | Local stack, CI | [ADR 0001](docs/decisions/0001-initial-decisions.md), [ADR 0012](docs/decisions/0012-windows-toolchain.md) |
 
 ## Design decisions and trade-offs
@@ -82,7 +87,8 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 
 ## Limitations
 
-- No monitoring engine and no UI yet (v0.2 / v0.3); device `status` stays `unknown`.
+- No UI yet (v0.3): status and history are available through the API only. No alerts or incidents yet (v0.7). HTTP checks do not follow redirects, match body keywords or alert on certificate expiry yet (ADR 0020).
+- Probes run from the server only (agents and remote probes come in v0.5/v0.6), so the firewall must let the server reach every target: see [docs/runbooks/probe-network.md](docs/runbooks/probe-network.md).
 - One admin from bootstrap registration; user management comes later. Rate limits are in-memory (single instance).
 - An access token stays valid up to 15 minutes after logout (stateless JWT trade-off).
 - SNMP, auto-discovery, Redis, Kubernetes are out of scope without an ADR.

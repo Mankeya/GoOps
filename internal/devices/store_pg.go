@@ -23,10 +23,13 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 const columns = `id, network_id, name, host, type, group_name, method,
 	interval_seconds, timeout_seconds, status, created_at, updated_at`
 
+// readColumns adds what only the Monitor Engine writes.
+const readColumns = columns + `, icmp_blocked`
+
 func scan(row pgx.Row) (Device, error) {
 	var d Device
 	err := row.Scan(&d.ID, &d.NetworkID, &d.Name, &d.Host, &d.Type, &d.Group, &d.Method,
-		&d.IntervalSeconds, &d.TimeoutSeconds, &d.Status, &d.CreatedAt, &d.UpdatedAt)
+		&d.IntervalSeconds, &d.TimeoutSeconds, &d.Status, &d.CreatedAt, &d.UpdatedAt, &d.ICMPBlocked)
 	d.CreatedAt, d.UpdatedAt = d.CreatedAt.UTC(), d.UpdatedAt.UTC()
 	return d, err
 }
@@ -56,7 +59,7 @@ func (s *PgStore) Insert(ctx context.Context, d Device) error {
 
 // Get returns one device or ErrNotFound.
 func (s *PgStore) Get(ctx context.Context, id uuid.UUID) (Device, error) {
-	d, err := scan(s.pool.QueryRow(ctx, `SELECT `+columns+` FROM devices WHERE id = $1`, id))
+	d, err := scan(s.pool.QueryRow(ctx, `SELECT `+readColumns+` FROM devices WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Device{}, ErrNotFound
 	}
@@ -69,7 +72,7 @@ func (s *PgStore) Get(ctx context.Context, id uuid.UUID) (Device, error) {
 // List returns one keyset page of devices.
 func (s *PgStore) List(ctx context.Context, f ListFilter, after uuid.UUID, limit int) ([]Device, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+columns+` FROM devices
+		SELECT `+readColumns+` FROM devices
 		WHERE id > $1
 		  AND ($2::uuid IS NULL OR network_id = $2)
 		  AND ($3::text IS NULL OR group_name = $3)

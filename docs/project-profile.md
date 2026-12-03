@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -34,6 +34,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Checks and state | Checks per device (icmp/tcp), device interval/timeout are defaults for new checks; confirmed up/down (fail 3 / recover 2), `error` never means down, flapping, `check_transitions` + `device_transitions` for SLA; outbound policy on the resolved IP (link-local, metadata, mapped/NAT64 denied; loopback only in development) (ADR 0017) |
 | Monitor Engine runtime | One active engine (advisory lock + fencing epoch), in-memory evaluator, batched writes (1 s / 500 results, bounded buffer), 256 workers default, engine downtime as one `engine_gaps` row (ADR 0018) |
 | Probe health guards | Serve-stale DNS up to 24 h; DNS/ICMP circuit breakers (canaries + ICMP-vs-TCP evidence) hold state 5 min, then `unknown`, never down; firewall rules in the deploy runbook (ADR 0019) |
+| HTTP checks | Type `http` against the device host only: `scheme`, `port` (default 80/443), `path`, status range (default 200-399), one GET, no redirects/proxy/cookies/body read; TLS verified unless an admin sets `tlsVerify: false`; handshake or certificate failure is `fail`/`tls`; certificate expiry recorded (ADR 0020) |
 | Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
 | Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
 | Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |

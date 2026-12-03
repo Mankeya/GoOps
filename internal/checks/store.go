@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -25,6 +26,13 @@ type Store interface {
 	Update(ctx context.Context, c Check) error
 	// Delete removes a check and its state, or returns ErrNotFound.
 	Delete(ctx context.Context, id uuid.UUID) error
+	// Results returns up to limit results with from <= ts < to, newest first.
+	Results(ctx context.Context, checkID uuid.UUID, from, to time.Time, limit int) ([]Result, error)
+	// Rollups returns the hourly rows with from <= bucket < to, oldest first.
+	Rollups(ctx context.Context, checkID uuid.UUID, from, to time.Time) ([]Rollup, error)
+	// Transitions returns up to limit transitions older than after (all when
+	// after is zero), newest first.
+	Transitions(ctx context.Context, checkID uuid.UUID, after HistoryCursor, limit int) ([]TransitionRecord, error)
 }
 
 // Devices reads the device a check belongs to; ErrDeviceNotFound when it
@@ -42,3 +50,15 @@ type TargetPolicy interface {
 type Auditor interface {
 	Record(ctx context.Context, e audit.Event) error
 }
+
+// Notifier is told after a check write commits, so the Monitor Engine
+// reloads the configuration at once (ADR 0018). Implemented by the engine.
+type Notifier interface {
+	ChecksChanged()
+}
+
+// noNotifier is used when nothing listens.
+type noNotifier struct{}
+
+// ChecksChanged does nothing.
+func (noNotifier) ChecksChanged() {}

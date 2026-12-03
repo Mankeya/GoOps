@@ -17,16 +17,20 @@ import (
 
 // Service holds the check rules. Every method authorizes first.
 type Service struct {
-	store   Store
-	devices Devices
-	policy  TargetPolicy
-	auditor Auditor
-	now     func() time.Time
+	store    Store
+	devices  Devices
+	policy   TargetPolicy
+	auditor  Auditor
+	notifier Notifier
+	now      func() time.Time
 }
 
-// NewService wires a service.
-func NewService(store Store, devices Devices, policy TargetPolicy, auditor Auditor, now func() time.Time) *Service {
-	return &Service{store: store, devices: devices, policy: policy, auditor: auditor, now: now}
+// NewService wires a service. notifier may be nil.
+func NewService(store Store, devices Devices, policy TargetPolicy, auditor Auditor, notifier Notifier, now func() time.Time) *Service {
+	if notifier == nil {
+		notifier = noNotifier{}
+	}
+	return &Service{store: store, devices: devices, policy: policy, auditor: auditor, notifier: notifier, now: now}
 }
 
 // Create adds a check to a device (admin). Interval and timeout default to
@@ -41,7 +45,7 @@ func (s *Service) Create(ctx context.Context, deviceID uuid.UUID, in CreateInput
 		return Check{}, err
 	}
 	c := in.build(d)
-	if err := c.validate(in.Port != nil, in.Echoes != nil); err != nil {
+	if err := c.validate(in.present()); err != nil {
 		return Check{}, err
 	}
 	if err := s.checkTarget(d); err != nil {
@@ -54,6 +58,7 @@ func (s *Service) Create(ctx context.Context, deviceID uuid.UUID, in CreateInput
 		return Check{}, fmt.Errorf("create check: %w", err)
 	}
 	s.record(ctx, p, "check.create", c.ID)
+	s.notifier.ChecksChanged()
 	return c, nil
 }
 
@@ -102,7 +107,7 @@ func (s *Service) Update(ctx context.Context, checkID uuid.UUID, in UpdateInput)
 		return Check{}, err
 	}
 	c := in.apply(cur)
-	if err := c.validate(in.Port != nil, in.Echoes != nil); err != nil {
+	if err := c.validate(in.present()); err != nil {
 		return Check{}, err
 	}
 	if in.Enabled != nil && *in.Enabled && !cur.Enabled {
@@ -119,6 +124,7 @@ func (s *Service) Update(ctx context.Context, checkID uuid.UUID, in UpdateInput)
 		return Check{}, fmt.Errorf("update check: %w", err)
 	}
 	s.record(ctx, p, "check.update", c.ID)
+	s.notifier.ChecksChanged()
 	c.State = c.Effective(c.UpdatedAt)
 	return c, nil
 }
@@ -133,6 +139,7 @@ func (s *Service) Delete(ctx context.Context, checkID uuid.UUID) error {
 		return err
 	}
 	s.record(ctx, p, "check.delete", checkID)
+	s.notifier.ChecksChanged()
 	return nil
 }
 

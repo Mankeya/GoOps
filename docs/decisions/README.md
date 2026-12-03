@@ -17,5 +17,6 @@
 | 0017 | Model checks per device with confirmed up/down state | Accepted |
 | 0018 | Run one active Monitor Engine with in-memory state and batched writes | Accepted |
 | 0019 | Guard check state against failures of the probe itself | Accepted |
+| 0020 | Add HTTP and HTTPS checks against the device host | Accepted |
 
 Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.

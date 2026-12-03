@@ -1,5 +1,5 @@
-// Command goops-server runs the GoOps API (and later the Monitor Engine and
-// Agent Gateway) in one process (ADR 0003).
+// Command goops-server runs the GoOps API, the Monitor Engine and the
+// maintenance tasks (and later the Agent Gateway) in one process (ADR 0003).
 //
 // Usage:
 //
@@ -9,32 +9,27 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Mankeya/goops/internal/api/gen"
-	"github.com/Mankeya/goops/internal/auth"
 	"github.com/Mankeya/goops/internal/checks"
-	"github.com/Mankeya/goops/internal/devices"
-	"github.com/Mankeya/goops/internal/engine/probe"
-	"github.com/Mankeya/goops/internal/networks"
-	"github.com/Mankeya/goops/internal/platform/audit"
 	"github.com/Mankeya/goops/internal/platform/config"
 	"github.com/Mankeya/goops/internal/platform/db"
 	"github.com/Mankeya/goops/internal/platform/httpserver"
+	"github.com/Mankeya/goops/internal/platform/metrics"
 	"github.com/Mankeya/goops/internal/platform/version"
 )
 
-const shutdownTimeout = 10 * time.Second
+const (
+	shutdownTimeout = 10 * time.Second
+	// maintenanceTick is how often the maintenance runner looks for due tasks.
+	maintenanceTick = 30 * time.Second
+)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -71,27 +66,38 @@ func run(args []string) error {
 		return nil
 	}
 
-	handler, err := newHandler(pool, cfg, logger)
+	reg := metrics.New(version.Version)
+	reg.RegisterPool(pool)
+	a, err := newApp(pool, cfg, logger, reg, time.Now)
 	if err != nil {
 		return err
 	}
-	srv := httpserver.New(cfg.Addr, handler)
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	logger.Info("goops-server listening", "addr", cfg.Addr, "version", version.Version, "env", cfg.Environment)
+	// Partitions must exist before results are written (ADR 0008). A failure
+	// is logged, /readyz reports it, and the hourly run retries.
+	if err := a.maintenance.RunNow(ctx, checks.TaskPartitions); err != nil {
+		logger.Error("initial partition creation failed", "error", err)
+	}
 
-	select {
-	case err := <-errc:
-		return fmt.Errorf("http server: %w", err)
-	case <-ctx.Done():
+	servers := []namedServer{{"api", httpserver.New(cfg.Addr, a.handler)}}
+	if cfg.MetricsAddr != config.MetricsOff {
+		servers = append(servers, namedServer{"metrics", httpserver.New(cfg.MetricsAddr, metricsMux(reg))})
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
-	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("http server: %w", err)
+	logger.Info("goops-server starting", "addr", cfg.Addr, "metrics_addr", cfg.MetricsAddr,
+		"version", version.Version, "env", cfg.Environment)
+
+	bg, cancelBg := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	ticker := time.NewTicker(maintenanceTick)
+	defer ticker.Stop()
+	wg.Go(func() { a.maintenance.Run(bg, ticker.C) })
+	wg.Go(func() { a.health.Run(bg) })
+	wg.Go(func() { a.engine.Run(bg) })
+
+	err = serve(ctx, servers)
+	cancelBg()
+	wg.Wait()
+	if err != nil {
+		return err
 	}
 	logger.Info("goops-server stopped cleanly")
 	return nil
@@ -102,72 +108,4 @@ func newLogger(env string) *slog.Logger {
 		return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
 	return slog.New(slog.NewJSONHandler(os.Stdout, nil))
-}
-
-// server composes the module handlers into the generated interface, so a
-// mismatch between api/openapi.yaml and the code fails to compile.
-// Aliases give each embedded handler a distinct field name.
-type (
-	authAPI     = auth.Handler
-	networksAPI = networks.Handler
-	devicesAPI  = devices.Handler
-	checksAPI   = checks.Handler
-)
-
-type server struct {
-	*authAPI
-	*networksAPI
-	*devicesAPI
-	*checksAPI
-	health
-}
-
-var _ gen.ServerInterface = server{}
-
-func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (http.Handler, error) {
-	auditLog := audit.NewPgLog(pool)
-	authMod, err := auth.New(pool, auditLog, cfg.JWTSecret, cfg.SecureCookies(), time.Now)
-	if err != nil {
-		return nil, err
-	}
-	deviceSvc := devices.NewService(devices.NewPgStore(pool), auditLog, time.Now)
-	policy := probe.Policy{AllowLoopback: cfg.Environment == config.EnvDevelopment}
-	srv := server{
-		authAPI:     authMod.Handler,
-		networksAPI: networks.New(pool, auditLog, time.Now),
-		devicesAPI:  devices.NewHandler(deviceSvc),
-		checksAPI:   checks.New(pool, deviceLookup{deviceSvc}, policy, auditLog, time.Now),
-		health:      health{ping: pool.Ping},
-	}
-	return routes(srv, authMod.Service, logger), nil
-}
-
-// deviceLookup adapts the devices service to checks.Devices, keeping the
-// two modules independent (the consumer owns the interface).
-type deviceLookup struct{ svc *devices.Service }
-
-// Lookup returns the device fields checks need, mapping not-found to checks.ErrDeviceNotFound.
-func (l deviceLookup) Lookup(ctx context.Context, id uuid.UUID) (checks.Device, error) {
-	d, err := l.svc.Get(ctx, id)
-	if errors.Is(err, devices.ErrNotFound) {
-		return checks.Device{}, checks.ErrDeviceNotFound
-	}
-	if err != nil {
-		return checks.Device{}, err
-	}
-	return checks.Device{ID: d.ID, Host: d.Host, IntervalSeconds: d.IntervalSeconds, TimeoutSeconds: d.TimeoutSeconds}, nil
-}
-
-// routes mounts the generated router behind the middleware chain
-// (request id -> recover -> logging -> security headers -> client ip -> auth).
-func routes(si gen.ServerInterface, tokens httpserver.TokenAuthenticator, logger *slog.Logger) http.Handler {
-	mux := gen.HandlerWithOptions(si, gen.StdHTTPServerOptions{ErrorHandlerFunc: httpserver.ParamError})
-	return httpserver.Chain(mux,
-		httpserver.RequestID,
-		httpserver.Recover,
-		httpserver.Logging(logger),
-		httpserver.SecurityHeaders,
-		httpserver.ClientIP,
-		httpserver.Authenticate(tokens),
-	)
 }
