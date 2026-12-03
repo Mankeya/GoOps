@@ -26,6 +26,8 @@ The probe never contacts link-local, cloud-metadata (`169.254.169.254`, `fd00:ec
 
 Verified on 2026-12-02 with `go test -tags=integration -run RealLoopback ./internal/engine/probe`: Windows 11 normal user (privileged mode) 3/3 replies; Linux container as uid 65532 with `--cap-drop ALL` 3/3 replies; same container with `--sysctl net.ipv4.ping_group_range="1 0"` reports `socket: permission denied`, classified `icmp_unavailable`.
 
+Verified end to end on 2026-12-03 with `goops-server` in a `debian:bookworm-slim` container as uid 65534 with `--cap-drop ALL` and `no-new-privileges` (`CapEff` 0): self-test `ICMP available`, checks to loopback, a LAN router, `1.1.1.1` and a hostname up with RTT, jitter and 0 % loss, `192.0.2.1` `fail/no_reply` with 100 % loss and the device down. With `ping_group_range="1 0"` the self-test logs `ICMP unavailable`, results are `error/icmp_unavailable`, checks become `unknown` after 3 runs and no device goes down.
+
 ## Configuration
 
 | Variable | Default | Meaning |
