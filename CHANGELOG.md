@@ -39,6 +39,9 @@ Every PR with a visible effect (API, schema, behavior, configuration, CI, docs t
 - ADRs 0008 (time-series partitioning and retention), 0014 (non-functional targets) and 0015 (platform metrics) accepted; the profile records them under Decided and closes the three OPEN items. Agents keep one handoff/PR in flight at a time to avoid merge conflicts (#12).
 - `actions/checkout`, `actions/setup-go`, `actions/setup-node` and `actions/upload-artifact` bumped to v7 (#1-#4).
 
+### Fixed
+- Flaky `TestPgStore_LeadershipGapsAndFencing` (integration): after the simulated crash the next leader retried only once, but PostgreSQL frees a session's advisory lock when the backend exits, shortly after the client closes the connection; the test now retries `Lead` for up to 10 s like a follower does, and every lease is released on cleanup so an early failure reports at once instead of hanging the pool close until the 10 min test timeout (#22).
+
 ### Security
 - RFC 9457 problem responses that never expose internals; security headers and `Cache-Control: no-store` on the API; JSON bodies must be `application/json` (CSRF defense in depth); 1 MiB body cap; server timeouts.
 - Branch protection on `main`: PR, 9 required checks, code-owner approval, squash merge only, linear history.
