@@ -1,0 +1,54 @@
+name: goops_client
+description: GoOps web client (Flutter). Stack and dependencies are fixed by ADR 0009.
+publish_to: 'none'
+version: 0.3.0
+
+environment:
+  sdk: ^3.14.0
+  flutter: 3.50.1
+
+# Every dependency is listed in ADR 0009; a new one needs an ADR entry.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+  material_ui: ^1.1.0
+  flutter_riverpod: 3.5.0
+  go_router: 18.1.5
+  fl_chart: 1.3.2
+  dio: 5.11.1
+  lucide_icons_flutter: 4.0.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  swagger_parser: 2.4.0
+
+# Client generation (make client-gen): plain Dart DTOs and Dio methods, no build_runner.
+swagger_parser:
+  schema_path: ../api/openapi.yaml
+  output_directory: lib/api
+  generation:
+    root_api_class_name: GoOpsApi
+    http_client: dio
+    serializer: plain
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500

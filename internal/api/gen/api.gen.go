@@ -358,7 +358,7 @@ type Check struct {
 
 // CheckCreate defines model for CheckCreate.
 type CheckCreate struct {
-	// Echoes icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+	// Echoes icmp only, default 3 when omitted (no schema default, so generated clients do not send it for tcp or http); (echoes - 1) x 200 ms must be lower than the timeout
 	Echoes  *int  `json:"echoes,omitempty"`
 	Enabled *bool `json:"enabled,omitempty"`
 

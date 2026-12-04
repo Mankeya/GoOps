@@ -1,4 +1,7 @@
 GO ?= go
+# Flutter SDK, pinned to 3.50.1 (ADR 0009); only the client targets need it.
+FLUTTER ?= flutter
+DART ?= dart
 # Go test binaries run from the repo, not %TEMP% (Windows App Control blocks them there; ADR 0012).
 GOTMP = mkdir -p .gotmp && TMP="$(CURDIR)/.gotmp" TEMP="$(CURDIR)/.gotmp"
 # Load .env when present (local dev); CI passes the variables directly.
@@ -16,7 +19,7 @@ BASE ?= origin/main
 .DEFAULT_GOAL := check
 
 .PHONY: check ci fmt fmt-check vet lint tidy-check test test-integration api-check vuln secrets \
-	changelog-check compose-check gen up down migrate run build clean
+	changelog-check compose-check gen up down migrate run build clean client-gen client-check web
 
 check: fmt-check vet lint test
 	@echo "check ok"
@@ -93,4 +96,28 @@ build:
 	@$(GO) build -o bin/ ./cmd/...
 
 clean:
-	@rm -rf bin dist .gotmp
+	@rm -rf bin dist .gotmp client/build
+	@find internal/platform/webui/dist -mindepth 1 ! -name .keep -exec rm -rf {} +
+
+# --- Web client (client/, ADR 0009) ---
+
+# Regenerate the Dart API client from the contract (plain DTOs + Dio, no build_runner).
+client-gen:
+	@cd client && $(DART) run swagger_parser >/dev/null
+
+# Format, analyze and test the client; fail when the generated client is stale.
+client-check:
+	@cd client && $(DART) run swagger_parser --check >/dev/null
+	@cd client && $(DART) format --set-exit-if-changed --output=none lib/main.dart lib/core lib/design_system lib/features test
+	@cd client && $(FLUTTER) analyze --no-pub
+	@cd client && $(FLUTTER) test --no-pub
+	@echo "client-check ok"
+
+# Release web build embedded into goops-server (run before `make build`).
+web:
+	@cd client && $(FLUTTER) build web --release --no-web-resources-cdn --csp --web-content-hash --no-source-maps >/dev/null
+	@find internal/platform/webui/dist -mindepth 1 ! -name .keep -exec rm -rf {} +
+	@cp -R client/build/web/. internal/platform/webui/dist/
+	@# The build targets the CanvasKit renderer: drop the skwasm/wimp renderers, debug symbols and source maps.
+	@cd internal/platform/webui/dist && rm -f canvaskit/skwasm* canvaskit/wimp* flutter.js.map && find . -name "*.symbols" -delete
+	@echo "web ok: internal/platform/webui/dist"
