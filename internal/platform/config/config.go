@@ -44,6 +44,9 @@ type Config struct {
 	// empty lists fall back to evidence from results.
 	DNSCanaries  []string
 	ICMPCanaries []netip.Addr
+	// WebDir serves the web client from disk instead of the embedded build
+	// (GOOPS_WEB_DIR, for development; ADR 0009).
+	WebDir string
 }
 
 // SecureCookies reports whether cookies must carry the Secure flag.
@@ -58,6 +61,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Addr:        getenv("GOOPS_ADDR"),
 		Environment: getenv("GOOPS_ENV"),
 		MetricsAddr: getenv("GOOPS_METRICS_ADDR"),
+		WebDir:      getenv("GOOPS_WEB_DIR"),
 	}
 	if cfg.Environment == "" {
 		cfg.Environment = EnvDevelopment

@@ -93,6 +93,25 @@ func TestServer_EndToEnd(t *testing.T) {
 	}
 	anon.expect("GET", "/readyz", "", 200)
 
+	// The web client owns every path the API does not (ADR 0009); unknown API
+	// paths stay problem+json 404s and never fall back to the client.
+	if code, body := anon.do("GET", "/api/v1/nope", ""); code != 404 || body["code"] != "route.not_found" {
+		t.Fatalf("GET /api/v1/nope = %d %v, want 404 route.not_found", code, body)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), "GET", srv.URL+"/devices/some-id", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") ||
+		!strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Fatalf("GET /devices/some-id = %d %q, CSP %q", res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Content-Security-Policy"))
+	}
+
 	// Bootstrap: first registration creates the admin, the second is refused.
 	creds := `{"email":"admin@example.com","password":"` + adminPassword + `"}`
 	if u := anon.expect("POST", "/api/v1/auth/register", creds, 201); u["role"] != "admin" {

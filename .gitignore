@@ -31,3 +31,7 @@ client/.dart_tool/
 client/build/
 client/.flutter-plugins*
 client/.packages
+
+# Web client build embedded into goops-server by `make web` (ADR 0009)
+internal/platform/webui/dist/*
+!internal/platform/webui/dist/.keep

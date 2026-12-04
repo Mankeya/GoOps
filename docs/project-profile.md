@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). v0.3 (Flutter Web dashboard) started 2026-12-03 with ADR 0009 (Flutter client stack); next: UX brief, screen specs and the design-token checkpoint with the owner, then the client scaffold.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). v0.3 (Flutter Web dashboard) started 2026-12-03 with ADR 0009 (Flutter client stack); CI split by area on 2026-12-04 (#24). v0.3 complete (2026-12-04): design checkpoint (UX brief, screen specs, final tokens in `docs/design/`), the "Loop" logo, and the web client (`client/`) served by `goops-server`. Next: v0.4 (Desktop and Android).
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -35,7 +35,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Monitor Engine runtime | One active engine (advisory lock + fencing epoch), in-memory evaluator, batched writes (1 s / 500 results, bounded buffer), 256 workers default, engine downtime as one `engine_gaps` row (ADR 0018) |
 | Probe health guards | Serve-stale DNS up to 24 h; DNS/ICMP circuit breakers (canaries + ICMP-vs-TCP evidence) hold state 5 min, then `unknown`, never down; firewall rules in the deploy runbook (ADR 0019) |
 | HTTP checks | Type `http` against the device host only: `scheme`, `port` (default 80/443), `path`, status range (default 200-399), one GET, no redirects/proxy/cookies/body read; TLS verified unless an admin sets `tlsVerify: false`; handshake or certificate failure is `fail`/`tls`; certificate expiry recorded (ADR 0020) |
-| Flutter client stack | Flutter stable 3.50.1 pinned; Riverpod (no codegen), go_router, fl_chart, generated `dio`/`retrofit` client from the contract (`swagger_parser`, committed, regen check); web build served by `goops-server` on the API origin (embedded, no CORS, no CDN, own CSP); cookies only; polling every 10 s with stale banner in v0.3 (ADR 0009) |
+| Flutter client stack | Flutter stable 3.50.1 pinned; Riverpod (no codegen), go_router, fl_chart, generated plain-Dart `dio` client from the contract (`swagger_parser`, no `build_runner`, committed, regen check); Lucide icons, Inter + JetBrains Mono bundled; web build served by `goops-server` on the API origin (embedded, no CORS, no CDN, own CSP); cookies only; polling every 10 s with stale banner in v0.3 (ADR 0009) |
 | Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
 | Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
 | Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |
@@ -103,7 +103,9 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | Integration tests (needs `make up`; schema per test) | `make test-integration` |
 | Run stack (PostgreSQL 17) | `make up` / `make down` |
 | API contract lint + generated code current | `make api-check` |
-| Regenerate from contract | `make gen` |
+| Regenerate from contract | `make gen` (Go), `make client-gen` (Dart) |
+| Web client: format, analyze, test, generated client current (Flutter 3.50.1) | `make client-check` |
+| Web client release build embedded into `goops-server` (before `make build`/`make run`) | `make web` |
 | Apply migrations / run server (read `.env`) | `make migrate` / `make run` |
 
 ## Constraints and non-goals
