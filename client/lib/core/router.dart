@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/auth/login_screen.dart';
 import '../features/auth/session.dart';
-import '../features/design/design_screen.dart';
 import '../features/devices/device_screen.dart';
 import '../features/devices/devices_screen.dart';
 import '../features/monitoring/monitoring_screen.dart';
@@ -23,7 +22,7 @@ class _SessionListenable extends ChangeNotifier {
 NoTransitionPage<void> _page(GoRouterState s, Widget child) => NoTransitionPage(key: s.pageKey, child: child);
 
 /// Routes (path URLs, deep links): `/`, `/devices`, `/devices/:id`,
-/// `/networks`, `/monitoring`, the planned sections, `/design`, `/login`.
+/// `/networks`, `/monitoring`, the planned sections, `/login`.
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _SessionListenable(ref);
   ref.onDispose(refresh.dispose);
@@ -60,7 +59,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/networks', pageBuilder: (c, s) => _page(s, const NetworksScreen())),
           GoRoute(path: '/monitoring', pageBuilder: (c, s) => _page(s, const MonitoringScreen())),
           for (final p in PlannedSection.values) GoRoute(path: p.path, pageBuilder: (c, s) => _page(s, PlannedScreen(p))),
-          GoRoute(path: '/design', pageBuilder: (c, s) => _page(s, const DesignScreen())),
         ],
       ),
     ],

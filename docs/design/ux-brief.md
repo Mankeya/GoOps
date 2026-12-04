@@ -27,7 +27,6 @@ Sidebar groups, in this order. Labels are the glossary terms of `docs/project-pr
 | Operations | Topology | `/topology` | - | planned page (v0.7) |
 | Operations | Reports | `/reports` | - | planned page (v1.0) |
 | (sidebar footer) | Settings | `/settings` | - | planned page |
-| (sidebar footer) | Design tokens | `/design` | - | token sheet for review |
 
 Eight items in the two groups is one more than the ux-design limit of 7: the four planned pages (Agents, Incidents, Topology, Reports) are kept so the roadmap is visible and each says when it arrives and where the data already lives. They are removed or filled as their versions land.
 

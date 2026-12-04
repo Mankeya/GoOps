@@ -5,6 +5,7 @@ import 'package:goops_client/core/format.dart';
 import 'package:goops_client/core/network.dart';
 import 'package:goops_client/design_system/tokens.dart';
 import 'package:goops_client/features/auth/session.dart';
+import 'package:goops_client/features/shell/app_shell.dart';
 
 void main() {
   group('format', () {
@@ -59,6 +60,13 @@ void main() {
   test('ApiHealth is stale after 3 failures', () {
     expect(const ApiHealth(failures: 2).stale, isFalse);
     expect(const ApiHealth(failures: 3).stale, isTrue);
+  });
+
+  test('browser tab title names the current page', () {
+    expect(tabTitleOf('/'), 'GoOps · Overview');
+    expect(tabTitleOf('/devices/0193f2'), 'GoOps · Devices');
+    expect(tabTitleOf('/monitoring'), 'GoOps · Monitoring');
+    expect(tabTitleOf('/design'), 'GoOps · Page not found');
   });
 
   test('size classes follow the breakpoints', () {

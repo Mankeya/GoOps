@@ -1,6 +1,6 @@
 # Design tokens
 
-**Status: final for v0.3** (design checkpoint 2026-12-03/04, owner reference `goops-ui-reference.html` v2). Code: `client/lib/design_system/tokens.dart` (the only place with literal values); the theme is built from it in `client/lib/design_system/theme.dart`. The running app shows every token on `/design`.
+**Status: final for v0.3** (design checkpoint 2026-12-03/04, owner reference `goops-ui-reference.html` v2). Code: `client/lib/design_system/tokens.dart` (the only place with literal values); the theme is built from it in `client/lib/design_system/theme.dart`.
 
 Feel: calm, precise, dense. Warm gray neutrals, one blue accent, status colors reserved for status. Light and dark are both designed from the roles below (dark is not an inversion).
 
@@ -24,14 +24,14 @@ Naming rule: tokens are named by role, not by value (`status.danger`, not `red-5
 | accent.hover | primary hover | `#2F50AD` | `#A3B9F5` |
 | accent.subtle | selected nav item | `#EDF1FB` | `#1E2640` |
 | accent.on | text on accent | `#FFFFFF` | `#0F1630` |
-| status.success (.bg, .border) | online / passing | `#18794E` (`#EAF6EF`, `#B9E0C9`) | `#4CC38A` (`#14281E`, `#245239`) |
-| status.warning (.bg, .border) | degraded / warning, ICMP blocked, stale banner | `#965A00` (`#FDF4E2`, `#EFD29B`) | `#E3A947` (`#2C2313`, `#5A4420`) |
-| status.danger (.bg, .border) | offline / failing, destructive actions | `#C0362C` (`#FDECEA`, `#F2C0BA`) | `#F07A70` (`#301A18`, `#62302B`) |
-| status.info (.bg, .border) | informational notes | `#3A5FC7` (`#EDF1FB`, `#C5D2F2`) | `#8AA6F2` (`#1E2640`, `#334477`) |
+| status.success (.bg, .border) | online / passing | `#2F6B4F` (`#EEF3EF`, `#CADBD0`) | `#86B89C` (`#1F2722`, `#33443A`) |
+| status.warning (.bg, .border) | degraded / warning, ICMP blocked, stale banner | `#85571A` (`#F7F1E6`, `#E3D3B5`) | `#CDA96C` (`#2A251C`, `#4A3F2C`) |
+| status.danger (.bg, .border) | offline / failing, destructive actions | `#A3443B` (`#F8ECEA`, `#E6C7C2`) | `#D8897F` (`#2D201E`, `#4E3531`) |
+| status.info (.bg, .border) | informational notes | `#3F5A9E` (`#EEF1F7`, `#CCD5E8`) | `#9DB0DA` (`#20242F`, `#363F57`) |
 | focus.ring | keyboard focus (2 px) | `#3A5FC7` | `#8AA6F2` |
 | scrim | behind drawer and dialogs | `#000000` 35 % | `#000000` 35 % |
 
-Unknown status uses `text.secondary` with its own icon: it is not a fault, so it gets no status color.
+Status colors are muted shades (sage, ochre, brick, slate; owner review 2026-12-04) that sit with the warm grays instead of saturated signal colors; they still pass AA. Unknown status uses `text.secondary` with its own icon: it is not a fault, so it gets no status color.
 
 ### Contrast (WCAG 2.2, computed 2026-12-04)
 
@@ -41,9 +41,9 @@ Unknown status uses `text.secondary` with its own icon: it is not a fault, so it
 | text.secondary on bg.surface | 6.9 | 7.0 | 4.5 |
 | accent.base on bg.surface | 5.8 | 7.2 | 4.5 |
 | accent.on on accent.base | 5.8 | 7.5 | 4.5 |
-| status.success / warning / danger on bg.surface | 5.4 / 5.6 / 5.5 | 7.8 / 8.2 / 6.3 | 4.5 |
-| status fg on its own .bg (badges) | 4.9 / 5.1 / 4.8 | 7.0 / 7.4 / 6.0 | 4.5 |
-| status.info on status.info.bg | 5.1 | 6.3 | 4.5 |
+| status.success / warning / danger on bg.surface | 6.3 / 6.2 / 6.1 | 7.7 / 7.8 / 6.4 | 4.5 |
+| status fg on its own .bg (badges) | 5.6 / 5.5 / 5.3 | 6.8 / 6.9 / 5.8 | 4.5 |
+| status.info on status.info.bg | 5.9 | 7.1 | 4.5 |
 | text.disabled on bg.surface | 2.4 | 3.0 | exempt (disabled, placeholder with a visible label) |
 | border.strong on bg.surface | 1.5 | 1.7 | 3.0: **known gap**, see below |
 
@@ -83,6 +83,10 @@ Inter (UI) and JetBrains Mono (hosts, addresses, ids), both SIL OFL 1.1, bundled
 - Radius: `radius.sm` 4 (controls, chips), `radius.md` 8 (panels, menus, dialogs). No other radius.
 - Border 1 px. Depth by surface tone and borders; one overlay shadow (menus, toasts, dialogs), no other elevation.
 - Sizes: control height 32, table row 44 (comfortable, the v0.3 default), top bar 52, sidebar 232, max content width 1200.
+
+## Logo
+
+"Loop" (owner's final, `docs/design/logo/`): an open G ring interlocked with an O ring at half opacity, 48-unit grid, stroke 4. The app paints it (`client/lib/design_system/brand.dart`) in `text.primary`, so it follows the theme; the wordmark is "Go" 600 in text.primary + "Ops" 400 in text.secondary. Favicon and web app icons are rendered from `goops-app-icon.png` / `goops-app-icon-foreground.png`.
 
 ## Icons
 

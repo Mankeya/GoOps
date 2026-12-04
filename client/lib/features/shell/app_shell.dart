@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/network.dart';
 import '../../core/polling.dart';
 import '../../core/theme_mode.dart';
+import '../../design_system/brand.dart';
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../auth/session.dart';
@@ -44,15 +45,21 @@ const operationsNav = [
 ];
 
 /// Bottom section of the sidebar.
-const bottomNav = [NavItem('/settings', 'Settings', Ico.settings), NavItem('/design', 'Design tokens', Ico.swatchBook)];
+const bottomNav = [NavItem('/settings', 'Settings', Ico.settings)];
+
+/// The destination that owns [location], or null for an unknown path.
+NavItem? _destinationOf(String location) {
+  for (final n in [...workspaceNav, ...operationsNav, ...bottomNav]) {
+    if (n.route == '/' ? location == '/' : location.startsWith(n.route)) return n;
+  }
+  return null;
+}
 
 /// The label of the destination that owns [location].
-String sectionOf(String location) {
-  for (final n in [...workspaceNav, ...operationsNav, ...bottomNav]) {
-    if (n.route == '/' ? location == '/' : location.startsWith(n.route)) return n.label;
-  }
-  return 'Overview';
-}
+String sectionOf(String location) => _destinationOf(location)?.label ?? 'Overview';
+
+/// Browser tab title for [location]: "GoOps · Devices", "GoOps · Page not found".
+String tabTitleOf(String location) => 'GoOps · ${_destinationOf(location)?.label ?? 'Page not found'}';
 
 /// App shell: sidebar (drawer below 840 px), top bar with breadcrumb and the
 /// stale banner, and the scrolling page.
@@ -78,21 +85,25 @@ class AppShell extends ConsumerWidget {
         Expanded(child: child),
       ],
     );
-    return Shortcuts(
-      shortcuts: const {SingleActivator(LogicalKeyboardKey.keyR, alt: true): _RefreshIntent()},
-      child: Actions(
-        actions: {_RefreshIntent: CallbackAction<_RefreshIntent>(onInvoke: (_) => ref.invalidate(pollTickProvider))},
-        child: Scaffold(
-          backgroundColor: t.bgCanvas,
-          drawer: expanded ? null : Drawer(child: sidebar),
-          body: expanded
-              ? Row(
-                  children: [
-                    sidebar,
-                    Expanded(child: body),
-                  ],
-                )
-              : body,
+    return Title(
+      title: tabTitleOf(location),
+      color: t.accent,
+      child: Shortcuts(
+        shortcuts: const {SingleActivator(LogicalKeyboardKey.keyR, alt: true): _RefreshIntent()},
+        child: Actions(
+          actions: {_RefreshIntent: CallbackAction<_RefreshIntent>(onInvoke: (_) => ref.invalidate(pollTickProvider))},
+          child: Scaffold(
+            backgroundColor: t.bgCanvas,
+            drawer: expanded ? null : Drawer(child: sidebar),
+            body: expanded
+                ? Row(
+                    children: [
+                      sidebar,
+                      Expanded(child: body),
+                    ],
+                  )
+                : body,
+          ),
         ),
       ),
     );
@@ -168,17 +179,7 @@ class _Sidebar extends ConsumerWidget {
               child: Row(
                 children: [
                   const SizedBox(width: Space.s2),
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: t.borderStrong),
-                      borderRadius: BorderRadius.circular(Shape.radiusSm),
-                    ),
-                    child: Icon(Ico.radar, size: 13, color: t.textSecondary),
-                  ),
-                  const SizedBox(width: Space.s2),
-                  Text('GoOps', style: Typo.brand.copyWith(color: t.textPrimary)),
+                  const GoOpsLogo(),
                 ],
               ),
             ),
