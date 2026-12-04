@@ -1,7 +1,7 @@
 # 0009. Flutter client stack: Riverpod, go_router, fl_chart, generated API client, web served by goops-server
 
 - Status: Accepted
-- Date: 2026-12-03
+- Date: 2026-12-03 (amended 2026-12-04 by the scaffold PR, see Amendments)
 - Deciders: project owner (chose state management, hosting, client generation and update model on 2026-12-03), agent Claude Code
 
 ## Context
@@ -40,11 +40,13 @@ Riverpod, (a), (i) with `swagger_parser`, polling. Router `go_router`, charts `f
   | `go_router` | 18.x | BSD-3-Clause (flutter.dev) | URL routing with deep links and path URL strategy, auth redirect |
   | `fl_chart` | 1.3.x | MIT | latency/loss/availability line and bar charts; gaps drawn as gaps |
   | `dio` | 5.x | MIT | HTTP client the generated code uses; interceptors for auth refresh and timeouts |
-  | `retrofit`, `json_annotation` | current | MIT / BSD-3 | runtime of the generated client |
-  | `swagger_parser`, `retrofit_generator`, `json_serializable`, `build_runner` | current | MIT / BSD-3 | dev only: client generation |
+  | `lucide_icons_flutter` | 4.0.x | MIT (icons ISC) | the one icon set of the design tokens (outline, one stroke weight) |
+  | `material_ui` | 1.x | BSD-3-Clause (flutter.dev) | the Material library as a package (Flutter 3.50 moved it out of the SDK import); base widgets, restyled from tokens |
+  | `swagger_parser` | 2.4.x | MIT | dev only: client generation (plain Dart + `dio`, no `build_runner`) |
+  | `flutter_lints` | 6.x | BSD-3-Clause | dev only: lints |
   Any other dependency needs its own ADR entry (AGENTS.md).
 - **Layout** (ADR 0002, flutter-development §1): `client/` is one Flutter app with `lib/{core,design_system,features,api}`; `lib/api/` holds the generated client and is never edited by hand. Features in v0.3: `auth`, `overview`, `devices` (device detail with checks and history).
-- **Client generation.** `make client-gen` runs `swagger_parser` and `build_runner` on `api/openapi.yaml`; generated files are committed (CI and reviewers see them; the app builds without the generators). `make client-check` fails when regeneration changes anything, as `make api-check` does for Go. Repositories in `features/*/data` wrap the generated client and map DTOs to domain models and problem+json errors to typed failures; widgets never see DTOs. Gate: the scaffold PR must show that the generator handles the real contract (string enums, `nullable` fields, `allOf` wrappers around enum refs, `date-time` fields, problem+json errors). If it does not, this ADR is revised before screens are built.
+- **Client generation.** `make client-gen` runs `swagger_parser` on `api/openapi.yaml` (`http_client: dio`, `serializer: plain`: hand-readable DTOs with `fromJson`/`toJson` and `dio` methods, no `retrofit`, `json_serializable` or `build_runner`); generated files are committed (CI and reviewers see them; the app builds without the generators). `make client-check` fails when regeneration changes anything, as `make api-check` does for Go. Repositories in `features/*/data` wrap the generated client and map DTOs to domain models and problem+json errors to typed failures; widgets never see DTOs. Gate: the scaffold PR must show that the generator handles the real contract (string enums, `nullable` fields, `allOf` wrappers around enum refs, `date-time` fields, problem+json errors). If it does not, this ADR is revised before screens are built.
 - **Web hosting.** `flutter build web --release --no-web-resources-cdn` (CanvasKit and fonts are served by us, never fetched from a CDN). `goops-server` serves the bundle on the API origin:
   - `/api/*`, `/healthz`, `/readyz` keep their handlers and their headers; every other `GET` serves a file from the bundle, or `index.html` for unknown paths (deep links).
   - The bundle is embedded in the binary with `go:embed` from a fixed directory filled by the build; a binary built without it serves a short page saying the web client is not included. `GOOPS_WEB_DIR` (development) serves a directory from disk instead.
@@ -63,3 +65,12 @@ Riverpod, (a), (i) with `swagger_parser`, polling. Router `go_router`, charts `f
 - Screens still need the UX brief, screen specs and final tokens in `docs/design/` (hard rule); the design checkpoint with the owner happens before any screen code.
 - No new server endpoint is needed for the first screens; a summary endpoint for the overview may be proposed later if counting from `/devices` gets too heavy.
 - Revisit triggers: WebSocket push (incidents and alerts, v0.7), desktop/Android auth storage (v0.4), the generator failing the gate or lagging the contract, bundle size or CanvasKit startup unacceptable on the web.
+
+## Amendments
+- **2026-12-04, scaffold PR (owner-approved stack, details found while building).**
+  - Generator output: `swagger_parser` 2.4.0 with `serializer: plain` and `http_client: dio` generates plain Dart models and `dio` clients without code generation at build time, so `retrofit`, `retrofit_generator`, `json_annotation`, `json_serializable` and `build_runner` are not used. Fewer dependencies, and `make client-check` runs `dart run swagger_parser --check` instead of a regen diff. The gate passed: string enums, `nullable` fields, `date-time` and problem+json errors work against the real contract.
+  - Contract fix the gate surfaced: a nullable `allOf` wrapper around an enum `$ref` needs `type: string` beside it (OpenAPI 3.0.3), otherwise the generated model rejects `reason: null`. `api/openapi.yaml` adds it to `CheckState.reason`, `CheckState.lastOutcome`, `CheckResult.reason` and `CheckTransition.reason` (no wire change; the Go types are unchanged apart from the regenerated file). `CheckCreate.echoes` loses its schema `default: 3` (the server still defaults to 3) so generated clients do not send `echoes` for tcp and http checks, which the server rejects.
+  - New dependencies: `lucide_icons_flutter` (the icon set of the owner's design reference, `docs/design/goops-ui-reference.html`) and `material_ui` (Flutter 3.50.1 imports Material from this package). Fonts Inter and JetBrains Mono (SIL OFL 1.1) are bundled as assets, never fetched.
+  - Web build: `make web` runs `flutter build web --release --no-web-resources-cdn --csp --web-content-hash --no-source-maps` and copies the CanvasKit build into `internal/platform/webui/dist` (git-ignored except `.keep`); `--csp` keeps the CSP free of `unsafe-eval`, content hashes let hashed assets be cached as immutable. The web CSP also needs `style-src 'unsafe-inline'` (the engine injects inline styles) and `worker-src 'self' blob:`.
+  - Development: no `flutter run` dev-server proxy is set up; the client runs on the API origin through `make web` + `make run`, or `flutter build web` + `GOOPS_WEB_DIR=client/build/web` (no rebuild of the server). CORS stays closed.
+  - Theme preference is kept for the session only (nothing stored in the browser), default from the platform.
