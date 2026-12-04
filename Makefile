@@ -19,7 +19,7 @@ BASE ?= origin/main
 .DEFAULT_GOAL := check
 
 .PHONY: check ci fmt fmt-check vet lint tidy-check test test-integration api-check vuln secrets \
-	changelog-check compose-check gen up down migrate run build clean client-gen client-check web
+	changelog-check compose-check gen up down migrate run build clean client-gen client-check client-gen-check client-lint client-test web
 
 check: fmt-check vet lint test
 	@echo "check ok"
@@ -106,12 +106,19 @@ client-gen:
 	@cd client && $(DART) run swagger_parser >/dev/null
 
 # Format, analyze and test the client; fail when the generated client is stale.
-client-check:
+client-check: client-gen-check client-lint client-test
+	@echo "client-check ok"
+
+# lib/api is what swagger_parser generates from api/openapi.yaml.
+client-gen-check:
 	@cd client && $(DART) run swagger_parser --check >/dev/null
+
+client-lint:
 	@cd client && $(DART) format --set-exit-if-changed --output=none lib/main.dart lib/core lib/design_system lib/features test
 	@cd client && $(FLUTTER) analyze --no-pub
+
+client-test:
 	@cd client && $(FLUTTER) test --no-pub
-	@echo "client-check ok"
 
 # Release web build embedded into goops-server (run before `make build`).
 web:

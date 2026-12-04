@@ -1,0 +1,76 @@
+# Web client (Flutter, client/): format, analysis, tests, generated API client
+# and the release web build that goops-server embeds (ADR 0009).
+name: Web client
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: webclient-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FLUTTER_VERSION: 3.50.1   # keep in step with client/pubspec.yaml (ADR 0009)
+
+jobs:
+  lint:
+    name: "Web client: format and analyze"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - &cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+          key: flutter-${{ env.FLUTTER_VERSION }}-${{ hashFiles('client/pubspec.lock') }}
+          restore-keys: flutter-${{ env.FLUTTER_VERSION }}-
+      - &flutter
+        name: Install Flutter (pinned tag of the official repository, no third-party action)
+        run: |
+          [ -x ~/flutter/bin/flutter ] || git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git ~/flutter
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - &pub
+        name: Fetch packages from the committed lockfile
+        run: flutter --disable-analytics && cd client && flutter pub get --enforce-lockfile
+      - name: dart format and flutter analyze
+        run: make client-lint
+
+  test:
+    name: "Web client: tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - *cache
+      - *flutter
+      - *pub
+      - name: Unit and widget tests
+        run: make client-test
+
+  generated:
+    name: "Web client: generated API client"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - *cache
+      - *flutter
+      - *pub
+      - name: client/lib/api matches api/openapi.yaml
+        run: make client-gen-check
+
+  build:
+    name: "Web client: web build"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - *cache
+      - *flutter
+      - *pub
+      - name: Release web build (CanvasKit, no CDN, CSP-safe)
+        run: make web
