@@ -9,6 +9,7 @@
 | 0006 | OpenAPI contract with Redocly lint and oapi-codegen for Go | Accepted |
 | 0007 | Authentication: JWT access + rotating refresh tokens | Accepted |
 | 0008 | Partition time-series tables in plain PostgreSQL and enforce retention in-process | Accepted |
+| 0009 | Flutter client stack: Riverpod, go_router, fl_chart, generated API client, web served by goops-server | Accepted |
 | 0012 | Fix the Windows development toolchain | Accepted |
 | 0013 | Scope device identity to a network | Accepted |
 | 0014 | Set non-functional targets for v0.2 to v1.0 | Accepted |
@@ -19,4 +20,4 @@
 | 0019 | Guard check state against failures of the probe itself | Accepted |
 | 0020 | Add HTTP and HTTPS checks against the device host | Accepted |
 
-Reserved: 0007 auth mechanism, 0009 Flutter stack, 0010 agent transport/auth, 0011 agent install/update.
+Reserved: 0010 agent transport/auth, 0011 agent install/update.

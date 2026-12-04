@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). Next: v0.3, which starts with ADRs for its OPEN Flutter choices.
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). v0.3 (Flutter Web dashboard) started 2026-12-03 with ADR 0009 (Flutter client stack); next: UX brief, screen specs and the design-token checkpoint with the owner, then the client scaffold.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -24,7 +24,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Repository layout | Single root Go module `github.com/Mankeya/goops`; `cmd/`, `internal/` fixed file set, `client/`, `api/`, `db/`, `deploy/` (ADR 0002) |
 | HTTP router | stdlib `net/http` Go 1.22+ patterns (ADR 0004) |
 | DB driver and migrations | pgx v5 + pgxpool, goose SQL migrations (ADR 0005) |
-| OpenAPI tooling | `api/openapi.yaml` contract; Redocly lint + oapi-codegen for Go; Dart client hand-written until ADR 0009 (ADR 0006) |
+| OpenAPI tooling | `api/openapi.yaml` contract; Redocly lint + oapi-codegen for Go (ADR 0006); Dart client generated with `swagger_parser` (ADR 0009) |
 | Authentication | JWT access (15 min) + rotating refresh tokens in httpOnly cookies, bcrypt cost 12, bootstrap-only registration (ADR 0007) |
 | Device identity | Unique per `(network_id, host)`; `networks` table with seeded `default` network (ADR 0013) |
 | Non-functional targets | v1.0 on a reference host (4 vCPU, 8 GB, 100 GB SSD): 1,000 devices / 3,000 checks, 50 results/s sustained (300/s limit), API p95 <= 200 ms, freshness <= 5 s, 99.5 %/month, RPO 24 h / RTO 4 h, DB <= 60 GB; retention per table (ADR 0014) |
@@ -35,6 +35,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Monitor Engine runtime | One active engine (advisory lock + fencing epoch), in-memory evaluator, batched writes (1 s / 500 results, bounded buffer), 256 workers default, engine downtime as one `engine_gaps` row (ADR 0018) |
 | Probe health guards | Serve-stale DNS up to 24 h; DNS/ICMP circuit breakers (canaries + ICMP-vs-TCP evidence) hold state 5 min, then `unknown`, never down; firewall rules in the deploy runbook (ADR 0019) |
 | HTTP checks | Type `http` against the device host only: `scheme`, `port` (default 80/443), `path`, status range (default 200-399), one GET, no redirects/proxy/cookies/body read; TLS verified unless an admin sets `tlsVerify: false`; handshake or certificate failure is `fail`/`tls`; certificate expiry recorded (ADR 0020) |
+| Flutter client stack | Flutter stable 3.50.1 pinned; Riverpod (no codegen), go_router, fl_chart, generated `dio`/`retrofit` client from the contract (`swagger_parser`, committed, regen check); web build served by `goops-server` on the API origin (embedded, no CORS, no CDN, own CSP); cookies only; polling every 10 s with stale banner in v0.3 (ADR 0009) |
 | Dev toolchain | Windows native (winget Go, GNU Make 4.4.1, Git Bash), portable POSIX-sh `make` targets, Postgres only in Docker Compose (ADR 0012) |
 | Technology policy | Redis, Kubernetes, microservices and others only with documented technical justification (ADR) |
 | Process | Skills live in a separate `dev-skills` repo; agents used: Claude Code, GPT, MiMo (via OpenCode) |
@@ -58,8 +59,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 ## OPEN (do not implement before an ADR)
 | Area | Options to consider | Needed by |
 |---|---|---|
-| Flutter state management | Riverpod, Bloc, others | v0.3 |
-| Flutter router, chart library, topology rendering | go_router; fl_chart or others (check license); custom painter vs graph package | v0.3 / v0.7 |
+| Topology rendering (Flutter) | custom painter + `InteractiveViewer` vs graph package (check license) | v0.7 |
 | Agent <-> server transport and identity | HTTPS + per-agent token vs mTLS with private CA vs gRPC (see app-security `crypto-pki.md`) | v0.5 |
 | Agent delivery semantics and late-data policy | at-least-once + idempotent ingest (proposed); late data stored without re-evaluating incidents vs re-evaluation | v0.5 |
 | Agent behind HTTP proxy / TLS-inspecting networks | supported or not; impact on mTLS | v0.6 |
