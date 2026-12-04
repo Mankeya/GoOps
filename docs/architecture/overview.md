@@ -22,7 +22,8 @@ flowchart TB
   end
 
   agent[GoOps Agent - cmd/goops-agent] -->|metrics, heartbeat| gw
-  client -->|REST /api/v1 + WebSocket /ws| api
+  client -->|REST /api/v1, same origin; polling in v0.3, WebSocket /ws planned| api
+  webui["Web client: Flutter build embedded (internal/platform/webui)"] -.->|served by| server
   engine -->|ICMP, TCP, HTTP probes| targets[(Monitored devices)]
   store --> db[(PostgreSQL 17)]
 ```
