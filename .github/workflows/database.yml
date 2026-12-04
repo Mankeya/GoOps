@@ -1,0 +1,55 @@
+# Database: migrations and store/SQL code against a real PostgreSQL 17.
+# Each integration test creates a schema, applies every migration and drops it.
+name: Database
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: database-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: "Database: migrations and integration tests (PostgreSQL 17)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: goops
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: goops
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U goops -d goops"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://goops:ci-only-password@localhost:5432/goops?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - name: Integration tests and coverage floor on domain packages
+        run: make test-integration
+      - name: Coverage summary
+        if: always()
+        run: |
+          [ -f .gotmp/coverage.out ] || exit 0
+          echo '### Coverage' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -func=.gotmp/coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: .gotmp/coverage.out
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,68 @@
+# Backend (Go): format, lint, unit tests and cross-compiled builds.
+# Every step calls the make target a developer runs locally (docs/runbooks/ci-cd.md).
+name: Backend
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GOLANGCI_LINT_VERSION: v2.15.0
+
+jobs:
+  lint:
+    name: "Backend: format and lint"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - name: Install golangci-lint ${{ env.GOLANGCI_LINT_VERSION }}
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}
+      - name: Code is gofmt-formatted
+        run: make fmt-check
+      - name: go vet (with and without the integration tag)
+        run: make vet
+      - name: golangci-lint
+        run: make lint
+      - name: go.mod and go.sum are tidy
+        run: make tidy-check
+
+  unit:
+    name: "Backend: unit tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - name: Unit tests (race detector, shuffled order)
+        run: make test
+
+  build:
+    name: "Backend: build ${{ matrix.goos }}/${{ matrix.goarch }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - name: Static cross-compile of goops-server and goops-agent
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: go build -trimpath -o dist/ ./cmd/...

@@ -1,0 +1,25 @@
+# API contract: api/openapi.yaml is valid and the generated Go code matches it.
+name: API
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: "API: OpenAPI lint and generated code"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Redocly lint and oapi-codegen output is current
+        run: make api-check

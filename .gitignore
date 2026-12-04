@@ -17,6 +17,9 @@
 # Go test work dirs (WDAC on this machine blocks executables under %TEMP%)
 .gotmp/
 
+# Owner's local reference material (design inputs, screenshots); never committed
+/ref/
+
 # IDE / OS
 .idea/
 .vscode/
