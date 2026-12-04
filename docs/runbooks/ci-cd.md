@@ -14,8 +14,9 @@ Workflow: `.github/workflows/ci.yml`, on every PR and on push to `main`. Each jo
 | `API contract (Redocly lint + generated code current)` | `api-check` | `make api-check` (fix: `make gen`) |
 | `security (govulncheck, gitleaks)` | `vuln`, `secrets` | `make vuln secrets` |
 | `build linux/amd64`, `build linux/arm64`, `build windows/amd64`, `build windows/arm64` | - | `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./cmd/...` |
+| `web client (format, analyze, test, generated client, web build)` (proposed as required; the owner adds it to protection) | `client-check`, `web` | `make client-check web` (fix a stale client: `make client-gen`) |
 
-`make ci` runs everything above in one go (needs `make up`).
+`make ci` runs the Go checks above in one go (needs `make up`); the client job needs the Flutter SDK, so it is not part of `make ci`.
 
 Documentation gate (`.github/workflows/changelog.yml`, PRs only):
 
@@ -40,7 +41,7 @@ GitHub never lets a user approve their own PR, and protection also requires the 
 - **Job names are part of branch protection.** Renaming, removing, or splitting a required job leaves `main` waiting for a check that never reports. In the PR, list the new exact names and ask the owner to update the required checks before merging.
 - **Adding a job** is safe; it becomes required only when the owner adds it to protection.
 - **Parity:** new checks go into a `make` target first, then CI calls that target. No logic only in YAML.
-- **Pin versions:** Go tools via the variables at the top of the `Makefile` (`GOVULNCHECK_VERSION`, `GITLEAKS_VERSION`) and `GOLANGCI_LINT_VERSION` in `ci.yml`; official `actions/*` by major tag; third-party actions only pinned to a full commit SHA (prefer `go run`/CLI over new actions).
+- **Pin versions:** Go tools via the variables at the top of the `Makefile` (`GOVULNCHECK_VERSION`, `GITLEAKS_VERSION`) and `GOLANGCI_LINT_VERSION` in `ci.yml`; Flutter via `FLUTTER_VERSION` in `ci.yml` (a tag of the official repository, cloned without a third-party action), kept equal to `client/pubspec.yaml` and ADR 0009; official `actions/*` by major tag; third-party actions only pinned to a full commit SHA (prefer `go run`/CLI over new actions).
 - **Permissions:** keep `permissions: contents: read` at the top; widen only in the job that needs it, with a comment saying why.
 - **Coverage floor:** `COVER_FLOOR` and `DOMAIN_PKGS` in the `Makefile`. Lowering the floor needs the owner's approval in the PR; new domain modules are added to `DOMAIN_PKGS`.
 - **Secrets:** never add repository secrets yourself and never print them in a step; ask the owner.

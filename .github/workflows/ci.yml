@@ -1,5 +1,5 @@
 # CI: every job calls the same make target a developer runs locally (devops-delivery skill).
-# Required checks on main: lint, unit, integration, contract, security, build.
+# Required checks on main: lint, unit, integration, contract, security, build (client: proposed, ADR 0009).
 name: ci
 on:
   pull_request:
@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 env:
   GOLANGCI_LINT_VERSION: v2.15.0
+  FLUTTER_VERSION: 3.50.1   # keep in step with client/pubspec.yaml (ADR 0009)
 
 jobs:
   lint:
@@ -100,6 +101,28 @@ jobs:
         with: { go-version-file: go.mod }
       - run: make vuln
       - run: make secrets
+
+  client:
+    name: web client (format, analyze, test, generated client, web build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+          key: flutter-${{ env.FLUTTER_VERSION }}-${{ hashFiles('client/pubspec.lock') }}
+          restore-keys: flutter-${{ env.FLUTTER_VERSION }}-
+      - name: Install Flutter (pinned tag of the official repository, no third-party action)
+        run: |
+          [ -x ~/flutter/bin/flutter ] || git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git ~/flutter
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --disable-analytics && flutter --version
+      - run: cd client && flutter pub get --enforce-lockfile
+      - run: make client-check
+      - run: make web
 
   build:
     name: build ${{ matrix.goos }}/${{ matrix.goarch }}
