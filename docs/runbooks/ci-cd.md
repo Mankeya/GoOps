@@ -4,29 +4,26 @@ Owner of the pipeline: the coding agents (Claude Code, GPT, MiMo), under the rul
 Owner of `main`, repository settings and releases: the project owner (@Mankeya).
 
 ## How CI works
-Workflow: `.github/workflows/ci.yml`, on every PR and on push to `main`. Each job calls a `make` target, so a failure reproduces locally with the same command.
+One workflow per area in `.github/workflows/`, so the Actions tab shows which part of the system failed. All run on every PR and on push to `main` (Docs: PRs only). Each step calls a `make` target, so a failure reproduces locally with the same command; each step has its own name, so the log shows which stage failed (e.g. lint vs. tidy).
 
-| Required check (exact job name) | Make target | Reproduce locally |
-|---|---|---|
-| `lint (fmt, vet, golangci-lint, go.mod tidy)` | `fmt-check vet lint tidy-check` | `make fmt-check vet lint tidy-check` |
-| `unit tests (race, shuffle)` | `test` | `make test` |
-| `integration tests (PostgreSQL 17) + coverage floor` | `test-integration` | `make up && make test-integration` |
-| `API contract (Redocly lint + generated code current)` | `api-check` | `make api-check` (fix: `make gen`) |
-| `security (govulncheck, gitleaks)` | `vuln`, `secrets` | `make vuln secrets` |
-| `build linux/amd64`, `build linux/arm64`, `build windows/amd64`, `build windows/arm64` | - | `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./cmd/...` |
+| Workflow (file) | Check (exact job name) | What it proves | Reproduce locally |
+|---|---|---|---|
+| Backend (`backend.yml`) | `Backend: format and lint` | gofmt, go vet, golangci-lint, tidy go.mod | `make fmt-check vet lint tidy-check` |
+| Backend | `Backend: unit tests` | Go unit tests with race detector, shuffled | `make test` |
+| Backend | `Backend: build linux/amd64`, `linux/arm64`, `windows/amd64`, `windows/arm64` | static cross-compile of every binary | `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./cmd/...` |
+| Database (`database.yml`) | `Database: migrations and integration tests (PostgreSQL 17)` | every migration applies; stores and SQL against real PostgreSQL; 80 % coverage floor | `make up && make test-integration` |
+| API (`api.yml`) | `API: OpenAPI lint and generated code` | contract valid (Redocly) and generated Go code current | `make api-check` (fix: `make gen`) |
+| Docker (`docker.yml`) | `Docker: compose file is valid` | `deploy/compose` parses with the `.env.example` values | `make compose-check` |
+| Security (`security.yml`) | `Security: Go vulnerabilities (govulncheck)` | no known vulnerable call paths | `make vuln` |
+| Security | `Security: secret scan (gitleaks)` | no secrets in the git history | `make secrets` |
+| Docs (`docs.yml`) | `Docs: changelog updated` | the PR adds a `CHANGELOG.md` line | `make changelog-check BASE=main` on your branch |
 
-`make ci` runs everything above in one go (needs `make up`).
+`make ci` runs everything except the Docs check in one go (needs `make up`). The web client workflow (Flutter: format, analyze, tests, generated client, web build) joins this table with the v0.3 client.
 
-Documentation gate (`.github/workflows/changelog.yml`, PRs only):
-
-| Check (exact job name) | Make target | Reproduce locally |
-|---|---|---|
-| `docs (changelog)` | `changelog-check` | `make changelog-check BASE=main` on your branch |
-
-It fails when the PR does not touch `CHANGELOG.md`. It is skipped (and counts as passing) for Dependabot PRs and for PRs labelled `skip-changelog`; use the label only for changes with no visible effect (typo fixes, internal refactors with unchanged behavior) and say why in the PR. It lives in its own workflow so adding or removing the label re-runs only this check. Not part of `make ci`, because it needs a branch to compare.
+Docs check: It fails when the PR does not touch `CHANGELOG.md`. It is skipped (and counts as passing) for Dependabot PRs and for PRs labelled `skip-changelog`; use the label only for changes with no visible effect (typo fixes, internal refactors with unchanged behavior) and say why in the PR. It lives in its own workflow so adding or removing the label re-runs only this check. Not part of `make ci`, because it needs a branch to compare.
 
 ## Branch protection on `main` (set by the owner)
-PR required; the 9 checks above required and the branch must be up to date; 1 code-owner approval (`.github/CODEOWNERS`), stale approvals dismissed, last push approved; conversations resolved; linear history; squash merge only; no force push or deletion. `GITHUB_TOKEN` is read-only by default; workflows from outside contributors need owner approval.
+PR required; every check above except `Docs: changelog updated` (11) required and the branch must be up to date; 1 code-owner approval (`.github/CODEOWNERS`), stale approvals dismissed, last push approved; conversations resolved; linear history; squash merge only; no force push or deletion. `GITHUB_TOKEN` is read-only by default; workflows from outside contributors need owner approval.
 
 ## Agent bot identity (push and PRs)
 GitHub never lets a user approve their own PR, and protection also requires the last pusher to differ from the approver. A PR opened as @Mankeya therefore stays `REVIEW_REQUIRED` forever and forces an admin bypass. All agent pushes and PRs use the bot account **`Mankeya-bot`** (Push role on the repo); @Mankeya stays the only code owner and approver.
@@ -40,7 +37,7 @@ GitHub never lets a user approve their own PR, and protection also requires the 
 - **Job names are part of branch protection.** Renaming, removing, or splitting a required job leaves `main` waiting for a check that never reports. In the PR, list the new exact names and ask the owner to update the required checks before merging.
 - **Adding a job** is safe; it becomes required only when the owner adds it to protection.
 - **Parity:** new checks go into a `make` target first, then CI calls that target. No logic only in YAML.
-- **Pin versions:** Go tools via the variables at the top of the `Makefile` (`GOVULNCHECK_VERSION`, `GITLEAKS_VERSION`) and `GOLANGCI_LINT_VERSION` in `ci.yml`; official `actions/*` by major tag; third-party actions only pinned to a full commit SHA (prefer `go run`/CLI over new actions).
+- **Pin versions:** Go tools via the variables at the top of the `Makefile` (`GOVULNCHECK_VERSION`, `GITLEAKS_VERSION`) and `GOLANGCI_LINT_VERSION` in `backend.yml`; official `actions/*` by major tag; third-party actions only pinned to a full commit SHA (prefer `go run`/CLI over new actions).
 - **Permissions:** keep `permissions: contents: read` at the top; widen only in the job that needs it, with a comment saying why.
 - **Coverage floor:** `COVER_FLOOR` and `DOMAIN_PKGS` in the `Makefile`. Lowering the floor needs the owner's approval in the PR; new domain modules are added to `DOMAIN_PKGS`.
 - **Secrets:** never add repository secrets yourself and never print them in a step; ask the owner.

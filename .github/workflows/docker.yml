@@ -1,0 +1,22 @@
+# Docker: the local stack definition is valid. Image builds join this workflow
+# when the goops-server Dockerfile lands (devops-delivery skill; needs an ADR).
+name: Docker
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    name: "Docker: compose file is valid"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker compose config (with the .env.example values)
+        run: make compose-check

@@ -1,19 +1,19 @@
 # Documentation gate: every PR with a visible effect adds a line to CHANGELOG.md
 # under [Unreleased] (AGENTS.md "Verification and documentation").
 # Separate from ci.yml so adding/removing the skip-changelog label re-runs only this check.
-name: changelog
+name: Docs
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 concurrency:
-  group: changelog-${{ github.ref }}
+  group: docs-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   changelog:
-    name: docs (changelog)
+    name: "Docs: changelog updated"
     # Skipped (counts as passing) for Dependabot and for PRs labelled skip-changelog.
     if: >-
       github.event.pull_request.user.login != 'dependabot[bot]' &&

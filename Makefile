@@ -16,13 +16,13 @@ BASE ?= origin/main
 .DEFAULT_GOAL := check
 
 .PHONY: check ci fmt fmt-check vet lint tidy-check test test-integration api-check vuln secrets \
-	changelog-check gen up down migrate run build clean
+	changelog-check compose-check gen up down migrate run build clean
 
 check: fmt-check vet lint test
 	@echo "check ok"
 
 # Everything CI runs (needs `make up` for the integration tests).
-ci: check tidy-check api-check test-integration vuln secrets
+ci: check tidy-check api-check test-integration vuln secrets compose-check
 	@echo "ci ok"
 
 fmt:
@@ -72,6 +72,10 @@ changelog-check:
 
 gen:
 	@$(GOTMP) $(GO) generate ./...
+
+# The compose file is valid; uses .env.example so it needs no secrets.
+compose-check:
+	@docker compose --env-file .env.example -f deploy/compose/docker-compose.yml config --quiet
 
 up:
 	@docker compose --env-file .env -f deploy/compose/docker-compose.yml up -d --wait
