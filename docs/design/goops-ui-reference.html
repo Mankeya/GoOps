@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoOps — UI reference</title>
+<!--
+  GoOps UI reference (v2) — visual handoff for the Flutter app.
+
+  How to read this file
+  - Every visual value lives in the token block below (light + dark). Screens use only var(--token).
+  - Token names follow docs/design/tokens.md (role names, not values):
+      --bg-canvas / --bg-surface / --bg-raised / --bg-hover      -> bg.canvas / bg.surface / bg.raised / bg.hover
+      --border-subtle / --border-strong                            -> border.subtle / border.strong
+      --text-primary / --text-secondary / --text-disabled         -> text.primary / secondary / disabled
+      --accent / --accent-hover / --accent-subtle / --accent-on   -> accent.base / hover / subtle / on
+      --success|warning|danger|info (+ -bg, -border)              -> status.* (.fg / .bg / .border)
+      --focus-ring                                                 -> focus.ring
+  - Type: Inter (UI) + JetBrains Mono (IP, hostname, ids). Both OFL; bundle them in the Flutter app.
+    Scale 12/16, 14/20, 16/24, 20/28, 24/32. Weights 400/500/600. Tabular figures on all numbers.
+  - Space: 4 8 12 16 24 32 48. Radius: sm 4 (controls), md 8 (panels); "full" only for dots/avatars.
+  - Depth: borders + surface tone. One overlay shadow (menus, toasts). Motion 120/200 ms ease-out.
+  - Routes (hash) map 1:1 to go_router paths: /, /devices, /devices/:name, /networks, /agents,
+    /monitoring, /incidents, /topology, /reports, /settings, /design (token + component sheet).
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.0/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.0/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/500.css">
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+/* ============ TOKENS ============ */
+:root,[data-theme="light"]{
+  color-scheme:light;
+  /* neutral scale (warm gray) */
+  --n0:#ffffff;--n1:#fafaf9;--n2:#f5f5f4;--n3:#efeeec;--n4:#e5e3e0;--n5:#d5d2ce;
+  --n6:#a9a5a0;--n7:#7b7671;--n8:#5e5953;--n9:#45403b;--n10:#2a2623;--n11:#1c1917;
+  --bg-canvas:var(--n1);--bg-surface:var(--n0);--bg-raised:var(--n0);--bg-hover:var(--n2);--bg-selected:var(--n3);
+  --border-subtle:var(--n4);--border-strong:var(--n5);
+  --text-primary:var(--n11);--text-secondary:var(--n8);--text-disabled:var(--n6);
+  --accent:#3a5fc7;--accent-hover:#2f50ad;--accent-subtle:#edf1fb;--accent-on:#ffffff;
+  --success:#18794e;--success-bg:#eaf6ef;--success-border:#b9e0c9;
+  --warning:#965a00;--warning-bg:#fdf4e2;--warning-border:#efd29b;
+  --danger:#c0362c;--danger-bg:#fdecea;--danger-border:#f2c0ba;
+  --info:#3a5fc7;--info-bg:#edf1fb;--info-border:#c5d2f2;
+  --focus-ring:#3a5fc7;
+  --shadow-overlay:0 8px 24px rgba(28,25,23,.12),0 1px 2px rgba(28,25,23,.08);
+}
+[data-theme="dark"]{
+  color-scheme:dark;
+  --n0:#161514;--n1:#1c1b1a;--n2:#242221;--n3:#2c2a28;--n4:#35322f;--n5:#46423e;
+  --n6:#6b6661;--n7:#8b857f;--n8:#aaa49e;--n9:#c9c4bf;--n10:#e4e0dc;--n11:#f3f1ee;
+  --bg-canvas:var(--n0);--bg-surface:var(--n1);--bg-raised:var(--n2);--bg-hover:var(--n2);--bg-selected:var(--n3);
+  --border-subtle:var(--n4);--border-strong:var(--n5);
+  --text-primary:var(--n11);--text-secondary:var(--n8);--text-disabled:var(--n6);
+  --accent:#8aa6f2;--accent-hover:#a3b9f5;--accent-subtle:#1e2640;--accent-on:#0f1630;
+  --success:#4cc38a;--success-bg:#14281e;--success-border:#245239;
+  --warning:#e3a947;--warning-bg:#2c2313;--warning-border:#5a4420;
+  --danger:#f07a70;--danger-bg:#301a18;--danger-border:#62302b;
+  --info:#8aa6f2;--info-bg:#1e2640;--info-border:#334477;
+  --focus-ring:#8aa6f2;
+  --shadow-overlay:0 8px 24px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.3);
+}
+:root{
+  --font-sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --radius-sm:4px;--radius-md:8px;
+  --dur-fast:120ms;--dur-base:200ms;--ease:cubic-bezier(.2,0,0,1);
+  --header-h:52px;--sidebar-w:232px;--row-h:44px;--content-w:1200px;
+}
+
+/* ============ BASE ============ */
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg-canvas);color:var(--text-primary);font:400 14px/20px var(--font-sans);-webkit-font-smoothing:antialiased;transition:background var(--dur-base) var(--ease)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+.mono{font-family:var(--font-mono);font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--text-secondary)}
+.ic{width:16px;height:16px;stroke-width:1.5;flex-shrink:0}
+.ic-sm{width:14px;height:14px}
+:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:var(--radius-sm)}
+.container{max-width:var(--content-w);margin:0 auto;padding:0 var(--s6)}
+
+/* ============ SHELL (sidebar + topbar) ============ */
+.app{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:var(--s5);padding:var(--s4) var(--s3);background:var(--bg-surface);border-right:1px solid var(--border-subtle);overflow-y:auto}
+.logo{display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2);height:32px;font-weight:600;font-size:15px;letter-spacing:-.2px}
+.logo-mark{width:22px;height:22px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--text-secondary)}
+.logo-mark .ic{width:13px;height:13px}
+.ws-switch{width:100%;display:flex;align-items:center;gap:var(--s2);height:36px;padding:0 var(--s2);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:transparent;text-align:left;font-weight:500;font-size:13px}
+.ws-switch:hover{background:var(--bg-hover)}
+.ws-dot{width:6px;height:6px;border-radius:50%;background:var(--success)}
+.nav-label{padding:0 var(--s2);margin-bottom:var(--s1);font-size:12px;line-height:16px;color:var(--text-disabled);font-weight:500}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a,.nav button{display:flex;align-items:center;gap:10px;height:32px;padding:0 var(--s2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);font-size:14px;font-weight:400;text-align:left;width:100%}
+.nav .ic{width:16px;height:16px;stroke-width:1.5;color:var(--text-disabled)}
+.nav a:hover,.nav button:hover{background:var(--bg-hover);color:var(--text-primary)}
+.nav a.active{background:var(--bg-hover);color:var(--text-primary);font-weight:500}
+.nav a.active .ic{color:var(--text-primary)}
+.nav .count{margin-left:auto}
+.side-bottom{margin-top:auto;display:grid;gap:var(--s3)}
+.profile{display:flex;align-items:center;gap:var(--s2);padding:var(--s2);border-top:1px solid var(--border-subtle);padding-top:var(--s3)}
+.profile b{display:block;font-size:13px;font-weight:500;line-height:16px}.profile small{display:block;font-size:12px;line-height:16px;color:var(--text-secondary)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--bg-selected);color:var(--text-secondary);display:grid;place-items:center;font-size:11px;font-weight:600;border:0;flex-shrink:0}
+.topbar{position:sticky;top:0;z-index:20;height:var(--header-h);display:flex;align-items:center;gap:var(--s3);padding:0 var(--s6);background:var(--bg-canvas);border-bottom:1px solid var(--border-subtle)}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--text-secondary);font-size:13px}
+.crumb strong{color:var(--text-primary);font-weight:500}
+.spacer{flex:1}
+.cmdk{display:flex;align-items:center;gap:var(--s2);height:32px;width:240px;padding:0 var(--s2) 0 var(--s3);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-disabled);font-size:13px}
+.cmdk:hover{border-color:var(--border-strong)}
+.kbd{margin-left:auto;font:400 11px/16px var(--font-mono);padding:0 5px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-disabled)}
+.menu-btn{display:none}
+.scrim{display:none}
+.count{font:500 12px/16px var(--font-sans);font-variant-numeric:tabular-nums;padding:0 6px;border-radius:var(--radius-sm);color:var(--text-secondary)}
+.count.alert{color:var(--danger)}
+
+/* ============ BUTTONS & CONTROLS ============ */
+.btn{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 var(--s3);border-radius:var(--radius-sm);border:1px solid transparent;font-weight:500;font-size:13px;white-space:nowrap;box-shadow:none;background-image:none}
+.btn .ic{width:15px;height:15px;stroke-width:1.5}
+.btn-primary{background:var(--text-primary);border-color:var(--text-primary);color:var(--bg-surface)}
+.btn-primary:hover{opacity:.88}
+.btn-secondary{background:transparent;border-color:var(--border-subtle);color:var(--text-primary)}
+.btn-secondary:hover{background:var(--bg-hover)}
+.btn-ghost{background:transparent;color:var(--text-secondary)}
+.btn-ghost:hover{background:var(--bg-hover);color:var(--text-primary)}
+.btn-danger{background:var(--bg-surface);border-color:var(--danger-border);color:var(--danger)}
+.btn-danger:hover{background:var(--danger-bg)}
+.btn-icon{width:32px;padding:0;justify-content:center}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.input{height:32px;display:flex;align-items:center;gap:var(--s2);padding:0 var(--s3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-secondary)}
+.input:focus-within{border-color:var(--text-secondary)}
+.input input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text-primary);font-size:14px}
+.input input::placeholder{color:var(--text-disabled)}
+.select{height:32px;padding:0 28px 0 var(--s3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%237b7671' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;font-size:14px;color:var(--text-primary)}
+.seg{display:inline-flex;padding:2px;gap:2px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:transparent}
+.seg button{height:26px;padding:0 var(--s3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);font-weight:500;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.seg button:hover{color:var(--text-primary)}
+.seg button.active{background:var(--bg-selected);color:var(--text-primary)}
+
+/* ============ LAYOUT ============ */
+.content{max-width:var(--content-w);margin:0 auto;padding:var(--s6) var(--s6) var(--s7)}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s5)}
+h1{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.4px;margin:0}
+.page-sub{color:var(--text-secondary);margin-top:var(--s1)}
+.page-actions{display:flex;align-items:center;gap:var(--s2)}
+.section{margin-top:var(--s6)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s3)}
+h2{font-size:16px;line-height:24px;font-weight:600;margin:0}
+.link{display:inline-flex;align-items:center;gap:4px;color:var(--text-secondary);font-weight:500}
+.link:hover{color:var(--text-primary)}
+.box{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-surface)}
+.grid-2{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--s5)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s3) var(--s4);border-bottom:1px solid var(--border-subtle)}
+.panel-head h3{font-size:14px;line-height:20px;font-weight:600;margin:0}
+.panel-body{padding:var(--s4)}
+.crumbs{display:flex;align-items:center;gap:6px;color:var(--text-secondary);margin-bottom:var(--s3)}
+.crumbs a:hover{color:var(--text-primary)}
+
+/* ============ KPI STRIP ============ */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi{padding:var(--s4);border-right:1px solid var(--border-subtle);min-width:0}
+.kpi:last-child{border-right:0}
+.kpi-label{font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.kpi-row{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s3);margin-top:var(--s2)}
+.kpi-value{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.kpi-value small{font-size:14px;font-weight:500;color:var(--text-secondary);letter-spacing:0;margin-left:2px}
+.kpi-foot{font-size:12px;line-height:16px;color:var(--text-secondary);margin-top:var(--s1);font-variant-numeric:tabular-nums}
+.delta-bad{color:var(--danger)}.delta-good{color:var(--success)}
+.spark{width:88px;height:28px;color:var(--text-disabled);flex-shrink:0}
+.spark.bad{color:var(--danger)}
+
+/* ============ STATUS ============ */
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.status .ic{width:13px;height:13px;stroke-width:1.75}
+.status.online .ic{color:var(--success)}
+.status.degraded{color:var(--warning)}
+.status.offline{color:var(--danger)}
+.status.unknown{color:var(--text-secondary)}
+.badge{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 var(--s2);border-radius:var(--radius-sm);border:1px solid;font-size:12px;font-weight:500;white-space:nowrap}
+.badge .ic{display:none}
+.badge.critical{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-border)}
+.badge.warning{color:var(--warning);background:var(--warning-bg);border-color:var(--warning-border)}
+.badge.info{color:var(--info);background:var(--info-bg);border-color:var(--info-border)}
+.badge.neutral{color:var(--text-secondary);background:var(--bg-hover);border-color:var(--border-subtle)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);background:var(--bg-canvas);color:var(--text-secondary);font:400 12px/16px var(--font-mono)}
+
+/* ============ TABLE ============ */
+.toolbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s3);flex-wrap:wrap}
+.toolbar .input{width:320px}
+.toolbar .grow{flex:1}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+th{height:36px;padding:0 var(--s4);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom:1px solid var(--border-subtle)}
+td{padding:var(--s3) var(--s4);height:var(--row-h);border-bottom:1px solid var(--border-subtle);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tbody tr{transition:background var(--dur-fast) var(--ease)}
+tbody tr:hover{background:var(--bg-hover)}
+tr.clickable{cursor:pointer}
+th.r,td.r{text-align:right}
+.machine{display:flex;align-items:flex-start;gap:var(--s3);min-width:0}
+.machine-icon{width:28px;height:28px;display:grid;place-items:center;color:var(--text-disabled);flex-shrink:0}
+.machine-name{font-weight:600;color:var(--text-primary);white-space:nowrap}
+.ip-inline{display:none;font:400 12px/16px var(--font-mono);color:var(--text-secondary);margin-top:2px}
+.compact .list-row{grid-template-columns:96px minmax(0,1fr) 20px}
+.compact .list-row .hide-md{display:none}
+.machine-name:hover{text-decoration:underline;text-underline-offset:3px}
+.machine-meta{font-size:12px;line-height:16px;color:var(--text-secondary);margin-top:2px}
+.machine-tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.addr{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:2px 4px;margin-left:-4px;border-radius:var(--radius-sm);color:var(--text-primary)}
+.addr .ic{width:13px;height:13px;color:var(--text-disabled);opacity:0;transition:opacity var(--dur-fast)}
+.addr:hover{background:var(--bg-selected)}
+.addr:hover .ic,tr:hover .addr .ic{opacity:1}
+.table-foot{display:flex;align-items:center;justify-content:space-between;padding:var(--s3) var(--s4);border-top:1px solid var(--border-subtle);color:var(--text-secondary);font-size:13px}
+.row-btn{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary)}
+.row-btn:hover{background:var(--bg-selected);color:var(--text-primary)}
+
+/* ============ LISTS ============ */
+.list-row{display:grid;grid-template-columns:96px minmax(0,1fr) 140px 112px 20px;align-items:center;gap:var(--s4);padding:var(--s3) var(--s4);border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background var(--dur-fast) var(--ease)}
+.list-row:last-child{border-bottom:0}
+.list-row:hover{background:var(--bg-hover)}
+.list-title{font-weight:500}
+.list-sub{font-size:12px;line-height:16px;color:var(--text-secondary);margin-top:2px}
+.agent-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s3);padding:var(--s3) var(--s4);border-bottom:1px solid var(--border-subtle);align-items:center}
+.agent-row:last-child{border-bottom:0}
+
+/* ============ AVAILABILITY ============ */
+.avail-head{display:flex;align-items:baseline;gap:var(--s2);margin-bottom:var(--s3)}
+.avail-head strong{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.bars{height:32px;display:flex;gap:2px}
+.bars span{flex:1;background:var(--success);border-radius:1px}
+.bars span:hover{opacity:1}
+.bars span.degraded{background:var(--warning)}
+.bars span.down{background:var(--danger)}
+.axis{display:flex;justify-content:space-between;margin-top:var(--s2);font-size:12px;line-height:16px;color:var(--text-secondary)}
+.legend{display:flex;gap:var(--s4);margin-top:var(--s3);font-size:12px;color:var(--text-secondary)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:8px;height:8px;border-radius:1px;background:var(--success)}
+.legend i.w{background:var(--warning)}.legend i.d{background:var(--danger)}
+
+/* ============ DETAIL ============ */
+.detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s5)}
+.detail-title{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
+.detail-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--s5);align-items:start}
+.stack{display:grid;gap:var(--s5)}
+.dl-row{display:grid;grid-template-columns:136px minmax(0,1fr);gap:var(--s3);padding:10px var(--s4);border-bottom:1px solid var(--border-subtle)}
+.dl-row:last-child{border-bottom:0}
+.dl-row dt{color:var(--text-secondary)}
+.dl-row dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--border-subtle);stroke-width:1}
+.chart .line{stroke:var(--accent);stroke-width:1.75;fill:none}
+.chart .area{display:none}
+.chart .thr{stroke:var(--warning);stroke-width:1;stroke-dasharray:4 4}
+.chart text{fill:var(--text-secondary);font:400 11px var(--font-sans)}
+.chart .gap{fill:var(--danger);opacity:.08}
+
+/* ============ EMPTY ============ */
+.empty{padding:var(--s7) var(--s6);display:grid;gap:var(--s2);justify-items:start}
+.empty .ic{width:20px;height:20px;color:var(--text-secondary)}
+.empty h3{margin:var(--s2) 0 0;font-size:16px;line-height:24px;font-weight:600}
+.empty p{margin:0;max-width:60ch;color:var(--text-secondary)}
+.empty .actions{display:flex;gap:var(--s2);margin-top:var(--s3)}
+
+/* ============ OVERLAYS ============ */
+.menu{position:absolute;z-index:50;min-width:208px;padding:var(--s1);background:var(--bg-raised);border:1px solid var(--border-subtle);border-radius:var(--radius-md);display:none}
+.menu.open{display:block}
+.menu button{width:100%;height:32px;display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2);border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:14px}
+.menu button:hover{background:var(--bg-hover)}
+.menu button .ic{color:var(--text-secondary)}
+.menu button.danger,.menu button.danger .ic{color:var(--danger)}
+.menu hr{border:0;border-top:1px solid var(--border-subtle);margin:var(--s1) 0}
+.toast{position:fixed;right:var(--s5);bottom:var(--s5);z-index:60;display:flex;align-items:center;gap:var(--s2);padding:10px var(--s4);background:var(--bg-raised);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:var(--radius-md);font-weight:500;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity var(--dur-base) var(--ease),transform var(--dur-base) var(--ease)}
+.toast.show{opacity:1;transform:none}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ============ DESIGN SHEET ============ */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:var(--s3)}
+.swatch{display:flex;align-items:center;gap:var(--s3);padding:var(--s2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-surface)}
+.swatch b{width:32px;height:32px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);flex-shrink:0}
+.swatch div{min-width:0;font-size:12px;line-height:16px}
+.swatch code{font-family:var(--font-mono);color:var(--text-secondary)}
+.type-row{display:grid;grid-template-columns:180px 1fr;gap:var(--s4);align-items:baseline;padding:var(--s3) var(--s4);border-bottom:1px solid var(--border-subtle)}
+.type-row:last-child{border-bottom:0}
+.comp-row{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;padding:var(--s4);border-bottom:1px solid var(--border-subtle)}
+.comp-row:last-child{border-bottom:0}
+.comp-label{width:120px;color:var(--text-secondary);font-size:12px}
+
+/* ============ RESPONSIVE (compact < 600, medium 600-839, expanded >= 840) ============ */
+@media (max-width:1023px){.cmdk{width:auto}.cmdk span,.cmdk .kbd{display:none}}
+@media (max-width:839px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:0;top:0;z-index:40;width:var(--sidebar-w);transform:translateX(-100%);transition:transform var(--dur-base) var(--ease)}
+  body.nav-open .sidebar{transform:none}
+  body.nav-open .scrim{display:block;position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.35)}
+  .menu-btn{display:inline-flex}
+  .topbar{padding:0 var(--s4)}
+}
+@media (max-width:839px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi:nth-child(2){border-right:0}
+  .kpi:nth-child(-n+2){border-bottom:1px solid var(--border-subtle)}
+  .grid-2,.detail-grid{grid-template-columns:1fr}
+  .col-net,.col-method{display:none}
+  .list-row{grid-template-columns:96px minmax(0,1fr) 20px}
+  .list-row .hide-md{display:none}
+  .toolbar .input{width:100%}
+}
+@media (max-width:599px){
+  body{font-size:16px;line-height:24px}
+  .content{padding:var(--s5) var(--s4) var(--s7)}
+  .col-addr{display:none}
+  .ip-inline{display:block!important}
+  .compact-hide{display:none}
+  .page-head,.detail-head{flex-direction:column;align-items:stretch}
+  .col-latency,.col-seen{display:none}
+  .seg{overflow-x:auto;max-width:100%}
+  .dl-row{grid-template-columns:1fr;gap:2px}
+  .type-row{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="app">
+<aside class="sidebar" id="sidebar" aria-label="Main">
+  <a class="logo" href="#/"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4"><path d="M25.7 14.8A12 12 0 1 0 29.8 26.1"/><circle cx="31" cy="24" r="11" opacity=".5"/></svg><span>Go<span style="font-weight:400;color:var(--text-secondary)">Ops</span></span></a>
+  <button class="ws-switch" onclick="toast('Troca de workspace — em breve')"><span class="ws-dot"></span>Acme Infrastructure<i data-lucide="chevrons-up-down" class="ic ic-sm muted" style="margin-left:auto"></i></button>
+  <div><div class="nav-label">Workspace</div><nav class="nav">
+      <a data-route="overview" href="#/"><i data-lucide="layout-grid" class="ic"></i>Overview</a>
+      <a data-route="devices" href="#/devices"><i data-lucide="server" class="ic"></i>Devices<span class="count">24</span></a>
+      <a data-route="networks" href="#/networks"><i data-lucide="network" class="ic"></i>Networks</a>
+      <a data-route="agents" href="#/agents"><i data-lucide="cpu" class="ic"></i>Agents</a>
+  </nav></div>
+  <div><div class="nav-label">Operations</div><nav class="nav">
+      <a data-route="monitoring" href="#/monitoring"><i data-lucide="activity" class="ic"></i>Monitoring</a>
+      <a data-route="incidents" href="#/incidents"><i data-lucide="circle-alert" class="ic"></i>Incidents<span class="count alert">3</span></a>
+      <a data-route="topology" href="#/topology"><i data-lucide="workflow" class="ic"></i>Topology</a>
+      <a data-route="reports" href="#/reports"><i data-lucide="chart-no-axes-column" class="ic"></i>Reports</a>
+  </nav></div>
+  <div class="side-bottom">
+    <nav class="nav">
+      <a data-route="settings" href="#/settings"><i data-lucide="settings" class="ic"></i>Settings</a>
+      <a data-route="design" href="#/design"><i data-lucide="swatch-book" class="ic"></i>Design tokens</a>
+      <button id="themeBtn"><i data-lucide="moon" class="ic"></i><span>Dark mode</span></button>
+    </nav>
+    <div class="profile"><div class="avatar">AD</div><div><b>Admin User</b><small>admin@acme.local</small></div></div>
+  </div>
+</aside>
+<div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
+<div style="min-width:0">
+  <header class="topbar">
+    <button class="btn btn-ghost btn-icon menu-btn" aria-label="Open menu" onclick="document.body.classList.add('nav-open')"><i data-lucide="menu" class="ic"></i></button>
+    <div class="crumb"><span>Acme Infrastructure</span><span>/</span><strong id="crumb">Overview</strong></div>
+    <div class="spacer"></div>
+    <button class="cmdk" onclick="toast('Busca global (Ctrl K) — em breve')" aria-label="Search"><i data-lucide="search" class="ic ic-sm"></i><span>Search…</span><span class="kbd">Ctrl K</span></button>
+    <button class="btn btn-ghost btn-icon" onclick="toast('Sem notificações novas')" aria-label="Notifications"><i data-lucide="bell" class="ic"></i></button>
+  </header>
+  <main class="content" id="app"></main>
+</div>
+</div>
+
+<div class="menu" id="menu" role="menu"></div>
+<div class="toast" id="toast" role="status"><i data-lucide="check" class="ic ic-sm"></i><span></span></div>
+
+<script>
+/* ============ SEED DATA (realistic, mirrors future API models) ============ */
+const FLEET={total:24,online:21,degraded:1,offline:2};
+const devices=[
+  {name:'fw-edge-01',kind:'Firewall',icon:'shield',os:'pfSense CE 2.7.2',ip:'10.20.4.1',ipv6:'fd00:20:4::1',mac:'00:1b:21:3a:4f:01',network:'Headquarters',method:'ICMP + TCP',latency:0.6,status:'online',seen:'Now',tags:['edge','critical'],created:'Mar 4, 2026'},
+  {name:'sw-core-02',kind:'Switch',icon:'network',os:'RouterOS 7.16',ip:'10.20.4.2',ipv6:'fd00:20:4::2',mac:'48:8f:5a:10:22:c2',network:'Headquarters',method:'ICMP',latency:0.9,status:'online',seen:'Now',tags:['core'],created:'Mar 4, 2026'},
+  {name:'srv-ad-01',kind:'Server',icon:'server',os:'Windows Server 2022',ip:'10.20.8.10',ipv6:'fd00:20:8::10',mac:'00:15:5d:08:0a:01',network:'Headquarters',method:'Agent',latency:2.4,status:'online',seen:'Now',tags:['server','ad'],agent:'0.4.2',created:'Mar 6, 2026'},
+  {name:'srv-db-01',kind:'Server',icon:'database',os:'Ubuntu 24.04 LTS',ip:'10.20.8.15',ipv6:'fd00:20:8::15',mac:'00:15:5d:08:0f:15',network:'Headquarters',method:'Agent',latency:1.8,status:'online',seen:'Now',tags:['server','postgres'],agent:'0.4.2',created:'Mar 6, 2026'},
+  {name:'srv-backup-02',kind:'Server',icon:'server',os:'Ubuntu 22.04 LTS',ip:'10.20.8.22',ipv6:'fd00:20:8::22',mac:'00:15:5d:08:16:22',network:'Headquarters',method:'Agent',latency:null,status:'offline',seen:'12 min ago',tags:['server','backup'],agent:'0.4.2',created:'Apr 2, 2026'},
+  {name:'printer-finance',kind:'Printer',icon:'printer',os:'HP LaserJet M507',ip:'10.20.12.45',ipv6:'—',mac:'a0:d3:c1:7e:12:45',network:'Headquarters',method:'ICMP',latency:null,status:'offline',seen:'8 min ago',tags:[],created:'May 19, 2026'},
+  {name:'nas-filial-sp',kind:'Storage',icon:'hard-drive',os:'Synology DSM 7.2',ip:'172.16.10.20',ipv6:'—',mac:'00:11:32:aa:10:20',network:'filial-sp',method:'ICMP',latency:148.3,status:'degraded',seen:'Now',tags:['storage'],created:'Jun 1, 2026'},
+  {name:'ap-filial-rs-01',kind:'Access point',icon:'wifi',os:'UniFi U6 Lite',ip:'172.16.20.31',ipv6:'—',mac:'74:ac:b9:20:1f:31',network:'filial-rs',method:'ICMP',latency:32.7,status:'online',seen:'Now',tags:[],created:'Jun 1, 2026'},
+  {name:'ws-design-04',kind:'Workstation',icon:'monitor',os:'Windows 11 Pro',ip:'10.20.16.104',ipv6:'fd00:20:16::104',mac:'3c:52:82:6b:10:04',network:'Headquarters',method:'Agent',latency:3.1,status:'online',seen:'1 min ago',tags:[],agent:'0.4.2',created:'Jul 22, 2026'},
+  {name:'dev-build-01',kind:'Server',icon:'container',os:'Debian 12',ip:'10.10.0.12',ipv6:'fd00:10::12',mac:'52:54:00:0a:00:12',network:'Development',method:'Agent',latency:4.2,status:'online',seen:'Now',tags:['ci'],agent:'0.4.2',created:'Aug 8, 2026'},
+];
+const incidents=[
+  {id:'INC-0142',sev:'critical',title:'Device unreachable',device:'printer-finance',network:'Headquarters',started:'8 min ago',state:'open',detail:'No ICMP reply for 5 consecutive probes'},
+  {id:'INC-0141',sev:'critical',title:'Agent missed check-in',device:'srv-backup-02',network:'Headquarters',started:'12 min ago',state:'open',detail:'Last heartbeat 19:57 · expected every 30 s'},
+  {id:'INC-0140',sev:'warning',title:'High latency',device:'nas-filial-sp',network:'filial-sp',started:'34 min ago',state:'open',detail:'p95 148 ms (threshold 100 ms) · loss 4.2 %'},
+  {id:'INC-0139',sev:'warning',title:'Packet loss',device:'fw-edge-01',network:'Headquarters',started:'3 h ago',state:'resolved',detail:'Loss 12 % for 4 min'},
+  {id:'INC-0138',sev:'critical',title:'Device unreachable',device:'ap-filial-rs-01',network:'filial-rs',started:'Yesterday 14:02',state:'resolved',detail:'Down for 17 min'},
+];
+const agents=[
+  {name:'agent-hq-01',network:'Headquarters',version:'0.4.2',host:'Windows Server 2022',seen:'Now',status:'online',devices:16},
+  {name:'agent-dev-01',network:'Development',version:'0.4.2',host:'Debian 12',seen:'28 s ago',status:'online',devices:4},
+  {name:'filial-sp',network:'filial-sp',version:'0.4.1',host:'Ubuntu 22.04 LTS',seen:'1 min ago',status:'online',devices:2,update:true},
+  {name:'filial-rs',network:'filial-rs',version:'—',host:'—',seen:'Never',status:'unknown',devices:2,pending:true},
+];
+const networks=[
+  {name:'Headquarters',cidr:'10.20.0.0/16',devices:16,agent:'agent-hq-01',health:'offline',label:'2 offline'},
+  {name:'Development',cidr:'10.10.0.0/24',devices:4,agent:'agent-dev-01',health:'online',label:'Healthy'},
+  {name:'filial-sp',cidr:'172.16.10.0/24',devices:2,agent:'filial-sp',health:'degraded',label:'Degraded'},
+  {name:'filial-rs',cidr:'172.16.20.0/24',devices:2,agent:'—',health:'unknown',label:'Agent pending'},
+];
+
+/* ============ HELPERS ============ */
+const $=s=>document.querySelector(s);
+const ic=(n,c='')=>`<i data-lucide="${n}" class="ic ${c}"></i>`;
+const STATUS={online:['circle-check','Online'],degraded:['triangle-alert','Degraded'],offline:['circle-x','Offline'],unknown:['circle-help','Unknown']};
+const chip=(s,label)=>`<span class="status ${s}">${ic(STATUS[s][0])}${label||STATUS[s][1]}</span>`;
+const SEV={critical:'octagon-alert',warning:'triangle-alert',info:'info'};
+const sevBadge=s=>`<span class="badge ${s}">${ic(SEV[s])}${s[0].toUpperCase()+s.slice(1)}</span>`;
+const fmtMs=v=>v==null?'<span class="muted">—</span>':`${v<10?v.toFixed(1):Math.round(v)} ms`;
+function rng(seed){return()=>(seed=(seed*16807)%2147483647)/2147483647}
+function spark(vals,cls=''){
+  const w=88,h=28,max=Math.max(...vals),min=Math.min(...vals),r=max-min||1;
+  const pts=vals.map((v,i)=>`${(i/(vals.length-1)*w).toFixed(1)},${(h-2-(v-min)/r*(h-4)).toFixed(1)}`).join(' ');
+  return `<svg class="spark ${cls}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
+
+/* ============ VIEWS ============ */
+function viewOverview(){
+  const open=incidents.filter(i=>i.state==='open');
+  const r=rng(7);const buckets=Array.from({length:48},(_,i)=>i===13||i===30?'degraded':i===41?'down':'ok');
+  return `
+  <div class="page-head">
+    <div><h1>Overview</h1><div class="page-sub">Acme Infrastructure · 4 networks · updated 20:09</div></div>
+    <div class="page-actions">
+      <div class="seg" role="tablist" aria-label="Time range"><button>1h</button><button class="active">24h</button><button>7d</button><button>30d</button></div>
+      <button class="btn btn-primary" onclick="toast('Fluxo de cadastro de dispositivo — em breve')">${ic('plus')}Add device</button>
+    </div>
+  </div>
+
+  <div class="box kpis">
+    <div class="kpi"><div class="kpi-label">Devices</div><div class="kpi-row"><div class="kpi-value">${FLEET.total}</div>${spark([19,19,20,20,21,22,22,24])}</div><div class="kpi-foot">+2 this week</div></div>
+    <div class="kpi"><div class="kpi-label">Online</div><div class="kpi-row"><div class="kpi-value">${FLEET.online}<small>/ ${FLEET.total}</small></div>${spark([23,23,22,23,23,22,22,21])}</div><div class="kpi-foot">87.5 % · ${FLEET.degraded} degraded</div></div>
+    <div class="kpi"><div class="kpi-label">Offline</div><div class="kpi-row"><div class="kpi-value">${FLEET.offline}</div>${spark([0,0,1,0,0,1,1,2],'bad')}</div><div class="kpi-foot"><span class="delta-bad">+1</span> vs last hour</div></div>
+    <div class="kpi"><div class="kpi-label">Availability · 24h</div><div class="kpi-row"><div class="kpi-value">99.82<small>%</small></div>${spark([99.95,99.93,99.9,99.94,99.88,99.86,99.84,99.82])}</div><div class="kpi-foot"><span class="delta-bad">−0.06 pp</span> vs 7-day avg</div></div>
+  </div>
+
+  <section class="section">
+    <div class="section-head"><h2>Needs attention <span class="count alert" style="margin-left:6px">${open.length}</span></h2><a class="link" href="#/incidents">All incidents ${ic('arrow-right','ic-sm')}</a></div>
+    <div class="box">${open.map(incidentRow).join('')}</div>
+  </section>
+
+  <section class="section grid-2">
+    <div class="box">
+      <div class="panel-head"><h3>Availability</h3><span class="muted" style="font-size:12px">All monitored devices · 30-min buckets</span></div>
+      <div class="panel-body">
+        <div class="avail-head"><strong>99.82 %</strong><span class="muted">last 24 hours · 2 events</span></div>
+        <div class="bars">${buckets.map((b,i)=>{const m=(20*60+30+i*30)%1440;const hh=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');return `<span class="${b==='ok'?'':b}" title="${hh} · ${b==='ok'?'Operational':b==='down'?'Downtime':'Degraded'}"></span>`}).join('')}</div>
+        <div class="axis"><span>20:00 yesterday</span><span>08:00</span><span>Now</span></div>
+        <div class="legend"><span><i></i>Operational</span><span><i class="w"></i>Degraded</span><span><i class="d"></i>Downtime</span></div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="panel-head"><h3>Agents</h3><a class="link" href="#/agents">Manage ${ic('arrow-right','ic-sm')}</a></div>
+      ${agents.map(a=>`<div class="agent-row"><div><div class="mono" style="font-weight:500">${a.name}</div><div class="list-sub">${a.network} · ${a.pending?'Pending install':'v'+a.version+' · '+a.seen}</div></div>${a.pending?chip('unknown','Pending'):a.update?`<span class="badge info">${ic('arrow-up-circle')}Update</span>`:chip('online','Connected')}</div>`).join('')}
+    </div>
+  </section>`;
+}
+function incidentRow(i){
+  return `<div class="list-row" onclick="location.hash='#/devices/${i.device}'" tabindex="0">
+    <div>${i.state==='resolved'?`<span class="badge neutral">${ic('check')}Resolved</span>`:sevBadge(i.sev)}</div>
+    <div style="min-width:0"><div class="list-title">${i.title} <span class="mono muted" style="font-weight:400">· ${i.device}</span></div><div class="list-sub">${i.detail}</div></div>
+    <div class="muted hide-md">${i.network}</div>
+    <div class="muted hide-md num">${i.started}</div>
+    ${ic('chevron-right','ic-sm muted')}
+  </div>`;
+}
+
+let devFilter={status:'all',q:'',net:'all'};
+function viewDevices(){
+  return `
+  <div class="page-head">
+    <div><h1>Devices</h1><div class="page-sub">Everything monitored across your networks — by agent, ICMP or TCP.</div></div>
+    <div class="page-actions"><button class="btn btn-secondary" onclick="toast('Exportação CSV — em breve')">${ic('download')}Export</button><button class="btn btn-primary" onclick="toast('Fluxo de cadastro de dispositivo — em breve')">${ic('plus')}Add device</button></div>
+  </div>
+  <div class="toolbar">
+    <label class="input">${ic('search','ic-sm')}<input id="q" placeholder="Search by name, IP, OS or tag" value="${devFilter.q}"></label>
+    <select class="select" id="net" aria-label="Network"><option value="all">All networks</option>${networks.map(n=>`<option ${devFilter.net===n.name?'selected':''}>${n.name}</option>`).join('')}</select>
+    <div class="grow"></div>
+    <div class="seg" id="statusSeg">${[['all','All',FLEET.total],['online','Online',FLEET.online],['degraded','Degraded',FLEET.degraded],['offline','Offline',FLEET.offline]].map(([k,l,c])=>`<button data-s="${k}" class="${devFilter.status===k?'active':''}">${l} <span class="num muted">${c}</span></button>`).join('')}</div>
+  </div>
+  <div class="box">
+    <div class="table-wrap"><table>
+      <thead><tr><th>Device</th><th class="col-addr">Address</th><th class="col-net">Network</th><th class="col-method">Method</th><th class="r col-latency">Latency</th><th>Status</th><th class="col-seen">Last seen</th><th style="width:44px"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="table-foot"><span id="foot"></span><div style="display:flex;gap:4px"><button class="btn btn-ghost btn-icon" disabled aria-label="Previous">${ic('chevron-left')}</button><button class="btn btn-ghost btn-icon" onclick="toast('Paginação — dados de exemplo')" aria-label="Next">${ic('chevron-right')}</button></div></div>
+  </div>`;
+}
+function renderRows(){
+  const q=devFilter.q.toLowerCase();
+  const list=devices.filter(d=>(devFilter.status==='all'||d.status===devFilter.status)&&(devFilter.net==='all'||d.network===devFilter.net)&&(!q||[d.name,d.ip,d.os,d.kind,...d.tags].join(' ').toLowerCase().includes(q)));
+  $('#rows').innerHTML=list.length?list.map(d=>`
+    <tr class="clickable" data-name="${d.name}">
+      <td><div class="machine"><div class="machine-icon">${ic(d.icon)}</div><div style="min-width:0"><a class="machine-name mono" href="#/devices/${d.name}">${d.name}</a><div class="machine-meta">${d.kind} · ${d.os}</div><div class="ip-inline">${d.ip}</div>${d.tags.length?`<div class="machine-tags">${d.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:''}</div></div></td>
+      <td class="col-addr"><button class="addr mono" data-copy="${d.ip}" title="Copy address">${d.ip}${ic('copy')}</button></td>
+      <td class="col-net muted">${d.network}</td>
+      <td class="col-method muted">${d.method}</td>
+      <td class="r num col-latency" ${d.status==='degraded'?'style="color:var(--warning);font-weight:500"':''}>${fmtMs(d.latency)}</td>
+      <td>${chip(d.status)}</td>
+      <td class="col-seen muted num">${d.seen}</td>
+      <td><button class="row-btn" data-menu="${d.name}" aria-label="Actions for ${d.name}">${ic('ellipsis')}</button></td>
+    </tr>`).join(''):`<tr><td colspan="8"><div class="empty">${ic('search-x')}<h3>No devices match</h3><p>Try a different name, IP or tag, or clear the filters.</p><div class="actions"><button class="btn btn-secondary" onclick="devFilter={status:'all',q:'',net:'all'};route()">Clear filters</button></div></div></td></tr>`;
+  const scope=devFilter.status==='all'?FLEET.total:FLEET[devFilter.status];
+  $('#foot').textContent=`Showing ${list.length} of ${scope} devices`;
+  icons();
+}
+function bindDevices(){
+  renderRows();
+  $('#q').addEventListener('input',e=>{devFilter.q=e.target.value;renderRows()});
+  $('#net').addEventListener('change',e=>{devFilter.net=e.target.value;renderRows()});
+  $('#statusSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;devFilter.status=b.dataset.s;document.querySelectorAll('#statusSeg button').forEach(x=>x.classList.toggle('active',x===b));renderRows()});
+  $('#rows').addEventListener('click',e=>{if(e.target.closest('button,a'))return;const tr=e.target.closest('tr[data-name]');if(tr)location.hash='#/devices/'+tr.dataset.name});
+}
+
+function viewDevice(name){
+  const d=devices.find(x=>x.name===name);
+  if(!d)return `<div class="box empty">${ic('circle-help')}<h3>Device not found</h3><p>“${name}” is not in this workspace. It may have been removed.</p><div class="actions"><a class="btn btn-secondary" href="#/devices">Back to devices</a></div></div>`;
+  const evts=incidents.filter(i=>i.device===d.name);
+  const checks=d.method==='Agent'?[['Agent heartbeat','every 30 s',d.status==='offline'?'offline':'online',d.status==='offline'?'missed 24×':'28 s ago'],['ICMP ping','every 30 s',d.status,fmtMs(d.latency)],['TCP '+(d.tags.includes('postgres')?'5432':'3389'),'every 60 s',d.status,d.status==='offline'?'refused':'open']]
+    :[['ICMP ping','every 30 s',d.status,fmtMs(d.latency)],...(d.method.includes('TCP')?[['TCP 443','every 60 s',d.status,'open']]:[])];
+  return `
+  <div class="crumbs"><a href="#/devices">Devices</a>${ic('chevron-right','ic-sm')}<span class="mono" style="color:var(--text-primary)">${d.name}</span></div>
+  <div class="detail-head">
+    <div style="display:flex;gap:var(--s3);align-items:center">
+      <div class="machine-icon" style="width:40px;height:40px">${ic(d.icon)}</div>
+      <div><div class="detail-title"><h1 class="mono" style="font-size:20px;line-height:28px">${d.name}</h1>${chip(d.status)}</div><div class="page-sub">${d.kind} · ${d.os} · ${d.network}</div></div>
+    </div>
+    <div class="page-actions"><button class="btn btn-secondary" onclick="toast('Check manual enfileirado para ${d.name}')">${ic('refresh-cw')}Run checks</button><button class="btn btn-secondary btn-icon" data-menu="${d.name}" aria-label="More actions">${ic('ellipsis')}</button></div>
+  </div>
+  <div class="detail-grid">
+    <div class="box">
+      <div class="panel-head"><h3>Device details</h3><button class="btn btn-ghost" style="height:28px" onclick="toast('Edição — em breve')">${ic('pencil','ic-sm')}Edit</button></div>
+      <dl style="margin:0">
+        ${[['Hostname',`<span class="mono">${d.name}</span>`],['IPv4',`<button class="addr mono" data-copy="${d.ip}">${d.ip}${ic('copy')}</button>`],['IPv6',`<span class="mono">${d.ipv6}</span>`],['MAC',`<span class="mono">${d.mac}</span>`],['OS / model',d.os],['Network',d.network],['Method',d.method],['Agent',d.agent?`v${d.agent}`:'<span class="muted">Not installed</span>'],['Tags',d.tags.length?d.tags.map(t=>`<span class="tag">${t}</span>`).join(' '):'<span class="muted">None</span>'],['Added',d.created],['Last seen',d.seen]].map(([k,v])=>`<div class="dl-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+      </dl>
+    </div>
+    <div class="stack">
+      <div class="box">
+        <div class="panel-head"><h3>Latency</h3><div class="seg"><button class="active">1h</button><button>24h</button><button>7d</button></div></div>
+        <div class="panel-body">${latencyChart(d)}</div>
+      </div>
+      <div class="box">
+        <div class="panel-head"><h3>Checks</h3><span class="muted" style="font-size:12px">${checks.length} active</span></div>
+        <table><thead><tr><th>Check</th><th>Interval</th><th class="r">Last result</th><th>Status</th></tr></thead><tbody>
+        ${checks.map(([n,iv,s,res])=>`<tr><td style="font-weight:500">${n}</td><td class="muted">${iv}</td><td class="r num">${res}</td><td>${chip(s,s==='online'?'Passing':s==='degraded'?'Warning':'Failing')}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="box compact">
+        <div class="panel-head"><h3>Incidents</h3><span class="muted" style="font-size:12px">last 30 days</span></div>
+        ${evts.length?evts.map(incidentRow).join(''):`<div class="panel-body muted">No incidents in the last 30 days.</div>`}
+      </div>
+    </div>
+  </div>`;
+}
+function latencyChart(d){
+  const W=600,H=168,pl=36,pr=8,pt=8,pb=22,n=60,r=rng(d.name.length*97);
+  const base=d.latency??d.name.length*0.5, thr=d.status==='degraded'?100:base<10?10:100;
+  const vals=Array.from({length:n},(_,i)=>{if(d.status==='offline'&&i>=48)return null;const spike=d.status==='degraded'?(i>40?1:0.45):1;return +(base*(0.75+r()*0.5)*spike).toFixed(2)});
+  const max=Math.max(thr*1.2,...vals.filter(v=>v!=null))*1.05;
+  const x=i=>pl+i/(n-1)*(W-pl-pr), y=v=>pt+(1-v/max)*(H-pt-pb);
+  let path='',area='';const seg=vals.map((v,i)=>v==null?null:[x(i),y(v)]);
+  seg.forEach((p,i)=>{if(!p)return;path+=(i===0||!seg[i-1]?'M':'L')+p[0].toFixed(1)+' '+p[1].toFixed(1)});
+  const last=seg.map((p,i)=>p?i:-1).filter(i=>i>=0);const li=last[last.length-1];
+  area=path+`L${x(li).toFixed(1)} ${H-pb}L${x(0)} ${H-pb}Z`;
+  const ticks=[0,max/2,max].map(v=>`<line class="grid" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v<10?v.toFixed(1):Math.round(v)}</text>`).join('');
+  const gap=d.status==='offline'?`<rect class="gap" x="${x(48)}" y="${pt}" width="${x(n-1)-x(48)}" height="${H-pt-pb}"/><text x="${(x(48)+x(n-1))/2}" y="${pt+16}" text-anchor="middle">no data</text>`:'';
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Latency, last hour, in milliseconds">${ticks}${gap}<line class="thr" x1="${pl}" x2="${W-pr}" y1="${y(thr)}" y2="${y(thr)}"/><text x="${W-pr}" y="${y(thr)-5}" text-anchor="end">threshold ${thr} ms</text><path class="area" d="${area}"/><path class="line" d="${path}"/><text x="${pl}" y="${H-4}">19:09</text><text x="${(pl+W-pr)/2}" y="${H-4}" text-anchor="middle">19:39</text><text x="${W-pr}" y="${H-4}" text-anchor="end">20:09</text></svg>
+  <div class="legend" style="margin-top:8px"><span>ms · ICMP round-trip</span><span>last <b class="num" style="color:var(--text-primary);font-weight:500">${d.latency==null?'—':fmtMs(d.latency)}</b></span><span>loss <b class="num" style="color:var(--text-primary);font-weight:500">${d.status==='degraded'?'4.2 %':d.status==='offline'?'100 %':'0 %'}</b></span></div>`;
+}
+
+function viewNetworks(){
+  return `<div class="page-head"><div><h1>Networks</h1><div class="page-sub">Subnets you monitor and the agent responsible for each.</div></div><div class="page-actions"><button class="btn btn-primary" onclick="toast('Cadastro de rede — em breve')">${ic('plus')}Add network</button></div></div>
+  <div class="box table-wrap"><table><thead><tr><th>Network</th><th>Subnet</th><th class="r">Devices</th><th>Agent</th><th>Health</th></tr></thead><tbody>
+  ${networks.map(n=>`<tr><td style="font-weight:600">${n.name}</td><td class="mono">${n.cidr}</td><td class="r num">${n.devices}</td><td class="mono ${n.agent==='—'?'muted':''}">${n.agent}</td><td>${chip(n.health,n.label)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function viewAgents(){
+  return `<div class="page-head"><div><h1>Agents</h1><div class="page-sub">Lightweight collectors installed inside each network. 3 of 4 connected.</div></div><div class="page-actions"><button class="btn btn-primary" onclick="toast('Instalação de agente — em breve')">${ic('plus')}Deploy agent</button></div></div>
+  <div class="box table-wrap"><table><thead><tr><th>Agent</th><th>Network</th><th>Host</th><th>Version</th><th class="r">Devices</th><th>Last check-in</th><th>Status</th></tr></thead><tbody>
+  ${agents.map(a=>`<tr><td class="mono" style="font-weight:500">${a.name}</td><td>${a.network}</td><td class="muted">${a.host}</td><td><span class="mono">${a.version}</span>${a.update?` <span class="badge info" style="margin-left:6px">${ic('arrow-up-circle')}0.4.2 available</span>`:''}</td><td class="r num">${a.devices}</td><td class="muted num">${a.seen}</td><td>${a.pending?chip('unknown','Pending install'):chip('online','Connected')}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+let incTab='open';
+function viewIncidents(){
+  const list=incidents.filter(i=>incTab==='all'||i.state===incTab);
+  return `<div class="page-head"><div><h1>Incidents</h1><div class="page-sub">Opened automatically when a check changes state.</div></div><div class="seg" id="incSeg">${[['open','Open',3],['resolved','Resolved',2],['all','All',5]].map(([k,l,c])=>`<button data-k="${k}" class="${incTab===k?'active':''}">${l} <span class="num muted">${c}</span></button>`).join('')}</div></div>
+  <div class="box table-wrap"><table><thead><tr><th>Incident</th><th>Device</th><th>Severity</th><th>Started</th><th>State</th></tr></thead><tbody>
+  ${list.map(i=>`<tr class="clickable" onclick="location.hash='#/devices/${i.device}'"><td><div style="font-weight:500">${i.title}</div><div class="list-sub"><span class="mono">${i.id}</span> · ${i.detail}</div></td><td class="mono">${i.device}</td><td>${sevBadge(i.sev)}</td><td class="muted num">${i.started}</td><td>${i.state==='open'?`<span class="status degraded" style="color:var(--text-primary)">${ic('circle-dot')}Open</span>`:`<span class="status online" style="color:var(--text-secondary)">${ic('circle-check')}Resolved</span>`}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function viewEmpty(title,sub,icon,head,body,action){
+  return `<div class="page-head"><div><h1>${title}</h1><div class="page-sub">${sub}</div></div></div>
+  <div class="box empty">${ic(icon)}<h3>${head}</h3><p>${body}</p>${action?`<div class="actions"><button class="btn btn-secondary" onclick="toast('${action} — em breve')">${action}</button></div>`:''}</div>`;
+}
+function viewDesign(){
+  const cs=getComputedStyle(document.documentElement);
+  const groups=[['Background',['bg-canvas','bg-surface','bg-raised','bg-hover','bg-selected']],['Border & text',['border-subtle','border-strong','text-primary','text-secondary','text-disabled']],['Accent',['accent','accent-hover','accent-subtle','accent-on','focus-ring']],['Status',['success','success-bg','success-border','warning','warning-bg','warning-border','danger','danger-bg','danger-border','info','info-bg','info-border']]];
+  const hex=v=>{const raw=cs.getPropertyValue('--'+v).trim();const m=raw.match(/var\(--(.+)\)/);return m?cs.getPropertyValue('--'+m[1]).trim():raw};
+  return `<div class="page-head"><div><h1>Design tokens</h1><div class="page-sub">Current theme: ${document.documentElement.dataset.theme}. Toggle the theme to see the other set. Names map to docs/design/tokens.md.</div></div></div>
+  ${groups.map(([g,ts])=>`<section class="section" style="margin-top:var(--s5)"><div class="section-head"><h2>${g}</h2></div><div class="swatches">${ts.map(t=>`<div class="swatch"><b style="background:var(--${t})"></b><div><div style="font-weight:500">${t.replace(/-/,'.')}</div><code>${hex(t)}</code></div></div>`).join('')}</div></section>`).join('')}
+  <section class="section"><div class="section-head"><h2>Typography</h2><span class="muted" style="font-size:12px">Inter + JetBrains Mono · 400 / 500 / 600</span></div><div class="box">
+    ${[['text.title · 24/32 600','<span style="font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.4px">Overview</span>'],['text.heading · 16/24 600','<span style="font-size:16px;font-weight:600">Needs attention</span>'],['text.body · 14/20 400','Everything monitored across your networks.'],['text.body-strong · 14/20 500','<span style="font-weight:500">Device unreachable</span>'],['text.caption · 12/16 500','<span style="font-size:12px;font-weight:500;color:var(--text-secondary)">Availability · 24h</span>'],['text.mono · 13/20 400','<span class="mono">srv-db-01 · 10.20.8.15 · fd00:20:8::15</span>'],['text.kpi · 24/32 600 tnum','<span class="kpi-value">99.82 %</span>']].map(([k,v])=>`<div class="type-row"><span class="muted" style="font-size:12px">${k}</span><div>${v}</div></div>`).join('')}
+  </div></section>
+  <section class="section"><div class="section-head"><h2>Components</h2><span class="muted" style="font-size:12px">radius sm 4 · md 8 · space 4 8 12 16 24 32 48</span></div><div class="box">
+    <div class="comp-row"><span class="comp-label">Buttons</span><button class="btn btn-primary">${ic('plus')}Primary</button><button class="btn btn-secondary">Secondary</button><button class="btn btn-ghost">Ghost</button><button class="btn btn-danger">${ic('trash-2')}Destructive</button><button class="btn btn-secondary" disabled>Disabled</button></div>
+    <div class="comp-row"><span class="comp-label">Inputs</span><label class="input" style="width:240px">${ic('search','ic-sm')}<input placeholder="Search devices"></label><select class="select"><option>All networks</option></select><div class="seg"><button class="active">24h</button><button>7d</button></div></div>
+    <div class="comp-row"><span class="comp-label">Status</span>${chip('online')}${chip('degraded')}${chip('offline')}${chip('unknown')}</div>
+    <div class="comp-row"><span class="comp-label">Badges & tags</span>${sevBadge('critical')}${sevBadge('warning')}${sevBadge('info')}<span class="badge neutral">${ic('check')}Resolved</span><span class="tag">server</span><span class="tag">postgres</span><span class="count">24</span><span class="count alert">3</span></div>
+  </div></section>`;
+}
+
+/* ============ ROUTER ============ */
+const ROUTES={
+  overview:[viewOverview],devices:[viewDevices,bindDevices],networks:[viewNetworks],agents:[viewAgents],
+  incidents:[viewIncidents,()=>$('#incSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){incTab=b.dataset.k;route()}})],
+  monitoring:[()=>viewEmpty('Monitoring','Checks, schedules and thresholds.','activity','No custom checks yet','Every device already gets an ICMP check every 30 s. Add TCP or HTTP checks to watch specific services.','Add check')],
+  topology:[()=>viewEmpty('Topology','How your devices connect to each other.','workflow','Topology is not mapped yet','Once agents collect LLDP/CDP neighbours, the map of links between switches, firewalls and servers will appear here.',null)],
+  reports:[()=>viewEmpty('Reports','Availability and SLA over time.','chart-no-axes-column','No reports scheduled','Create a monthly availability report per network or device group and send it by e-mail.','Create report')],
+  settings:[()=>viewEmpty('Settings','Workspace, members and notifications.','settings','Workspace settings','Members, roles, notification channels and API keys will live here.',null)],
+  design:[viewDesign],
+};
+function route(){
+  const parts=(location.hash.replace(/^#\/?/,'')||'overview').split('/');
+  let key=parts[0],html,bind;
+  if(key==='devices'&&parts[1]){html=viewDevice(decodeURIComponent(parts[1]))}
+  else{const r=ROUTES[key]||ROUTES.overview;if(!ROUTES[key])key='overview';html=r[0]();bind=r[1]}
+  $('#app').innerHTML=html;
+  document.querySelectorAll('.nav a').forEach(t=>t.classList.toggle('active',t.dataset.route===key));
+  const act=document.querySelector(`.nav a[data-route="${key}"]`);$('#crumb').textContent=act?act.textContent.replace(/\d+$/,'').trim():'Overview';
+  document.body.classList.remove('nav-open');
+  closeMenu();icons();bind&&bind();
+}
+window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
+
+/* ============ MENU / COPY / TOAST / THEME ============ */
+const menu=$('#menu');
+function openMenu(btn,name){
+  const d=devices.find(x=>x.name===name);
+  menu.innerHTML=`<button data-act="open">${ic('panel-right-open')}Open details</button><button data-act="copy">${ic('copy')}Copy IP address</button><button data-act="tags">${ic('tag')}Edit tags…</button><button data-act="pause">${ic('pause')}Pause monitoring</button><hr><button data-act="remove" class="danger">${ic('trash-2')}Remove device…</button>`;
+  menu.dataset.name=name;menu.classList.add('open');icons();
+  const r=btn.getBoundingClientRect();
+  menu.style.top=(r.bottom+window.scrollY+4)+'px';
+  menu.style.left=Math.max(8,r.right+window.scrollX-menu.offsetWidth)+'px';
+  menu.querySelector('button').focus();
+}
+function closeMenu(){menu.classList.remove('open')}
+menu.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const n=menu.dataset.name,d=devices.find(x=>x.name===n);closeMenu();
+  ({open:()=>location.hash='#/devices/'+n,copy:()=>copy(d.ip),tags:()=>toast('Edição de tags — em breve'),pause:()=>toast(`Monitoramento de ${n} pausado (demo)`),remove:()=>toast('Remoção pede confirmação em diálogo — em breve')})[b.dataset.act]();
+});
+document.addEventListener('click',e=>{
+  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();menu.classList.contains('open')&&menu.dataset.name===mb.dataset.menu?closeMenu():openMenu(mb,mb.dataset.menu);return}
+  const cp=e.target.closest('[data-copy]');if(cp){e.stopPropagation();copy(cp.dataset.copy);return}
+  if(!e.target.closest('#menu'))closeMenu();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();toast('Busca global (Ctrl K) — em breve')}});
+function copy(t){try{navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{})}catch(_){}toast(`Copiado: ${t}`)}
+let tt;function toast(m){const el=$('#toast');el.querySelector('span').textContent=m;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2200)}
+function icons(){try{window.lucide&&lucide.createIcons()}catch(_){}}
+function setTheme(t){
+  document.documentElement.dataset.theme=t;
+  try{localStorage.setItem('goops-theme',t)}catch(_){}
+  $('#themeBtn').innerHTML=ic(t==='dark'?'sun':'moon')+`<span>${t==='dark'?'Light':'Dark'} mode</span>`;icons();
+  if(location.hash.startsWith('#/design'))route();
+}
+$('#themeBtn').addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
+(function init(){
+  let t=null;try{t=localStorage.getItem('goops-theme')}catch(_){}
+  if(!t)t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  document.documentElement.dataset.theme=t;$('#themeBtn').innerHTML=ic(t==='dark'?'sun':'moon')+`<span>${t==='dark'?'Light':'Dark'} mode</span>`;
+  route();
+})();
+</script>
+</body>
+</html>
