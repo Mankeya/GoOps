@@ -17,6 +17,9 @@
 # Go test work dirs (WDAC on this machine blocks executables under %TEMP%)
 .gotmp/
 
+# Owner's local reference material (design inputs, screenshots); never committed
+/ref/
+
 # IDE / OS
 .idea/
 .vscode/
@@ -28,3 +31,7 @@ client/.dart_tool/
 client/build/
 client/.flutter-plugins*
 client/.packages
+
+# Web client build embedded into goops-server by `make web` (ADR 0009)
+internal/platform/webui/dist/*
+!internal/platform/webui/dist/.keep

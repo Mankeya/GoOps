@@ -25,6 +25,7 @@ import (
 	"github.com/Mankeya/goops/internal/platform/httpserver"
 	"github.com/Mankeya/goops/internal/platform/maintenance"
 	"github.com/Mankeya/goops/internal/platform/metrics"
+	"github.com/Mankeya/goops/internal/platform/webui"
 )
 
 // server composes the module handlers into the generated interface, so a
@@ -106,7 +107,14 @@ func newApp(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, reg *met
 			func(ctx context.Context) error { return checks.Ready(ctx, pool, now()) },
 		}},
 	}
-	return &app{handler: routes(srv, authMod.Service, logger, reg), maintenance: runner, engine: eng, health: probeHealth}, nil
+	web, err := webui.New(cfg.WebDir)
+	if err != nil {
+		return nil, err
+	}
+	if !web.Included() {
+		logger.Info("web client not included in this build; serving the API only", "hint", "make web")
+	}
+	return &app{handler: routes(srv, web, authMod.Service, logger, reg), maintenance: runner, engine: eng, health: probeHealth}, nil
 }
 
 // deviceLookup adapts the devices service to checks.Devices, keeping the
@@ -125,11 +133,18 @@ func (l deviceLookup) Lookup(ctx context.Context, id uuid.UUID) (checks.Device, 
 	return checks.Device{ID: d.ID, Host: d.Host, IntervalSeconds: d.IntervalSeconds, TimeoutSeconds: d.TimeoutSeconds}, nil
 }
 
-// routes mounts the generated router behind the middleware chain
+// routes mounts the generated router and the web client (every path the
+// API does not own, ADR 0009) behind the middleware chain
 // (request id -> recover -> logging -> security headers -> client ip -> auth
 // -> metrics). Metrics is innermost so it sees the route pattern the mux sets.
-func routes(si gen.ServerInterface, tokens httpserver.TokenAuthenticator, logger *slog.Logger, reg *metrics.Registry) http.Handler {
-	mux := gen.HandlerWithOptions(si, gen.StdHTTPServerOptions{ErrorHandlerFunc: httpserver.ParamError})
+func routes(si gen.ServerInterface, web http.Handler, tokens httpserver.TokenAuthenticator, logger *slog.Logger, reg *metrics.Registry) http.Handler {
+	base := http.NewServeMux()
+	base.Handle("/", web)
+	// Unknown API paths stay problem+json 404s; they never fall back to the client.
+	base.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		httpserver.WriteProblem(w, r, http.StatusNotFound, "route.not_found", "No such API endpoint.", nil)
+	})
+	mux := gen.HandlerWithOptions(si, gen.StdHTTPServerOptions{BaseRouter: base, ErrorHandlerFunc: httpserver.ParamError})
 	return httpserver.Chain(mux,
 		httpserver.RequestID,
 		httpserver.Recover,

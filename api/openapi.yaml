@@ -958,6 +958,7 @@ components:
         status:
           $ref: '#/components/schemas/CheckStatus'
         reason:
+          type: string
           allOf:
             - $ref: '#/components/schemas/CheckReason'
           nullable: true
@@ -970,6 +971,7 @@ components:
           format: date-time
           nullable: true
         lastOutcome:
+          type: string
           allOf:
             - $ref: '#/components/schemas/CheckOutcome'
           nullable: true
@@ -1057,8 +1059,7 @@ components:
           type: integer
           minimum: 1
           maximum: 10
-          default: 3
-          description: icmp only; (echoes - 1) x 200 ms must be lower than the timeout
+          description: icmp only, default 3 when omitted (no schema default, so generated clients do not send it for tcp or http); (echoes - 1) x 200 ms must be lower than the timeout
         scheme:
           allOf:
             - $ref: '#/components/schemas/HttpScheme'
@@ -1181,6 +1182,7 @@ components:
         outcome:
           $ref: '#/components/schemas/CheckOutcome'
         reason:
+          type: string
           allOf:
             - $ref: '#/components/schemas/CheckReason'
           nullable: true
@@ -1291,6 +1293,7 @@ components:
         to:
           $ref: '#/components/schemas/CheckStatus'
         reason:
+          type: string
           allOf:
             - $ref: '#/components/schemas/CheckReason'
           nullable: true
