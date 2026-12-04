@@ -8,14 +8,14 @@ Unified Network Management Platform: monitor devices, services and metrics acros
 |---|---|
 | Device registration and management, networks (sites), authentication | Done (v0.1) |
 | ICMP / TCP / HTTP(S) monitoring: state, history, hourly rollups | Done (v0.2, unreleased) |
-| Dashboard (Flutter Web) | Planned (v0.3) |
+| Dashboard (Flutter Web): overview, devices, device history, networks, probe status | In progress (v0.3) |
 | Desktop and mobile apps | Planned (v0.4) |
 | Go agent (CPU, RAM, disk, services) | Planned (v0.5) |
 | Multiple networks, remote agents | Planned (v0.6) |
 | Topology and incidents | Planned (v0.7) |
 | Advanced auth, SLA reports, docs | Planned (v1.0) |
 
-v0.1 delivers the REST API with authentication, networks (sites) and device registration on PostgreSQL. v0.2 adds agentless monitoring: ICMP, TCP and HTTP(S) checks per device, confirmed up/down state, result and transition history and hourly rollups, served by the API (the dashboard comes in v0.3).
+v0.1 delivers the REST API with authentication, networks (sites) and device registration on PostgreSQL. v0.2 adds agentless monitoring: ICMP, TCP and HTTP(S) checks per device, confirmed up/down state, result and transition history and hourly rollups, served by the API. v0.3 adds the Flutter Web dashboard, served by `goops-server` itself on the API origin.
 
 ## Architecture
 
@@ -38,10 +38,11 @@ cd goops
 cp .env.example .env        # set POSTGRES_PASSWORD (also in DATABASE_URL) and JWT_SECRET
 make up                     # PostgreSQL 17 in Docker
 make migrate                # apply db/migrations
+make web                    # optional: build the web dashboard into the server (needs Flutter 3.50.1)
 make run                    # API on http://127.0.0.1:8080, metrics on http://127.0.0.1:8081/metrics
 ```
 
-Requires: Go 1.27+, GNU Make, Docker Desktop, Node (for `api-check`). Windows notes: see [ADR 0012](docs/decisions/0012-windows-toolchain.md).
+Requires: Go 1.27+, GNU Make, Docker Desktop, Node (for `api-check`), Flutter 3.50.1 (only for the web client). With `make web`, open http://127.0.0.1:8080 and sign in with the admin you registered. Windows notes: see [ADR 0012](docs/decisions/0012-windows-toolchain.md).
 
 ### Try the API
 
@@ -68,7 +69,7 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 
 | Technology | Role | Decision |
 |---|---|---|
-| Flutter + Dart | One client for Web, Desktop, Android | [ADR 0001](docs/decisions/0001-initial-decisions.md) |
+| Flutter + Dart, Riverpod, go_router, fl_chart | One client for Web, Desktop, Android; web build served by the Go server | [ADR 0001](docs/decisions/0001-initial-decisions.md), [ADR 0009](docs/decisions/0009-flutter-stack.md) |
 | Go (stdlib net/http) | REST + WebSocket server, modular monolith | [ADR 0003](docs/decisions/0003-process-topology.md), [ADR 0004](docs/decisions/0004-http-router.md) |
 | PostgreSQL 17 + pgx + goose | State, metrics, events, migrations | [ADR 0005](docs/decisions/0005-postgres-driver-and-migrations.md) |
 | OpenAPI + Redocly + oapi-codegen | Contract-first API | [ADR 0006](docs/decisions/0006-openapi-tooling.md) |
@@ -87,7 +88,7 @@ Full contract: [api/openapi.yaml](api/openapi.yaml). Errors are RFC 9457 `applic
 
 ## Limitations
 
-- No UI yet (v0.3): status and history are available through the API only. No alerts or incidents yet (v0.7). HTTP checks do not follow redirects, match body keywords or alert on certificate expiry yet (ADR 0020).
+- The web dashboard (v0.3) reads and adds/removes devices; checks and networks are still created through the API. Updates by polling every 10 s (no push yet). No alerts or incidents yet (v0.7). HTTP checks do not follow redirects, match body keywords or alert on certificate expiry yet (ADR 0020).
 - Probes run from the server only (agents and remote probes come in v0.5/v0.6), so the firewall must let the server reach every target: see [docs/runbooks/probe-network.md](docs/runbooks/probe-network.md).
 - One admin from bootstrap registration; user management comes later. Rate limits are in-memory (single instance).
 - An access token stays valid up to 15 minutes after logout (stateless JWT trade-off).
@@ -100,6 +101,9 @@ make check            # fmt-check + vet + golangci-lint + go test -race
 make test-integration # real PostgreSQL (make up), fresh migrated schema per test
 make api-check        # Redocly lint + generated code is current
 make gen              # regenerate internal/api/gen from the contract (oapi-codegen)
+make client-check     # web client: dart format, flutter analyze, flutter test, generated client current
+make client-gen       # regenerate client/lib/api from the contract (swagger_parser)
+make web              # release web build embedded into goops-server
 make migrate / run    # apply migrations / run the server (reads .env)
 make up / make down   # local PostgreSQL
 ```
