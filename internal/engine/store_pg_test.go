@@ -56,6 +56,30 @@ func gaps(t *testing.T, pool *pgxpool.Pool) [][2]time.Time {
 	return out
 }
 
+// leadAfterCrash retries Lead while the lock is still held: PostgreSQL frees a
+// session's advisory lock only when its backend exits, which happens shortly
+// after the client closes the connection (a follower retries on its next tick).
+func leadAfterCrash(t *testing.T, s *PgStore, holder string, now time.Time) (Lease, error) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		l, err := s.Lead(context.Background(), holder, now)
+		if !errors.Is(err, ErrNotLeader) || time.Now().After(deadline) {
+			return l, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// releaseOnCleanup returns the lease's connection to the pool even when the
+// test fails early; otherwise the pool's Close waits for it forever.
+func releaseOnCleanup(t *testing.T, l Lease) {
+	t.Helper()
+	if l != nil {
+		t.Cleanup(func() { l.Release(context.Background(), t0, false) })
+	}
+}
+
 func TestPgStore_LeadershipGapsAndFencing(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
@@ -63,6 +87,7 @@ func TestPgStore_LeadershipGapsAndFencing(t *testing.T) {
 	s := NewPgStore(pool)
 
 	a, err := s.Lead(ctx, "a", t0)
+	releaseOnCleanup(t, a)
 	if err != nil || a.Epoch() != 1 {
 		t.Fatalf("first Lead = %v, %v; want epoch 1", a, err)
 	}
@@ -79,6 +104,7 @@ func TestPgStore_LeadershipGapsAndFencing(t *testing.T) {
 	// Graceful stop at +1 min, next leader at +3 min: gap = [stop, start].
 	a.Release(ctx, t0.Add(time.Minute), true)
 	b, err := s.Lead(ctx, "b", t0.Add(3*time.Minute))
+	releaseOnCleanup(t, b)
 	if err != nil || b.Epoch() != 2 {
 		t.Fatalf("Lead after release = %v, %v; want epoch 2", b, err)
 	}
@@ -102,7 +128,8 @@ func TestPgStore_LeadershipGapsAndFencing(t *testing.T) {
 	if err := bl.conn.Conn().Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.Lead(ctx, "c", t0.Add(6*time.Minute))
+	c, err := leadAfterCrash(t, s, "c", t0.Add(6*time.Minute))
+	releaseOnCleanup(t, c)
 	if err != nil || c.Epoch() != 3 {
 		t.Fatalf("Lead after crash = %v, %v; want epoch 3", c, err)
 	}
