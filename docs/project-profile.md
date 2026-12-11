@@ -6,7 +6,7 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 ## Identity
 - Purpose: professional platform to monitor and manage network infrastructure; portfolio/study project showing software engineering, cross-platform development, systems and networking knowledge.
 - Users: network/sysadmins operating one or many sites; managers reading SLA reports.
-- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). v0.3 (Flutter Web dashboard) started 2026-12-03 with ADR 0009 (Flutter client stack); CI split by area on 2026-12-04 (#24). v0.3 complete (2026-12-04): design checkpoint (UX brief, screen specs, final tokens in `docs/design/`), the "Loop" logo, and the web client (`client/`) served by `goops-server`. Next: v0.4 (Desktop and Android).
+- Phase: v0.1 complete (2026-11-29): auth (ADR 0007), networks + device registration (ADR 0013), PostgreSQL migrations, unit + integration + end-to-end tests, CI with PostgreSQL. v0.2 (ICMP and TCP monitoring) started 2026-11-30 after ADRs 0008, 0014 and 0015 were accepted; the probe, check and engine design (ADRs 0016-0019) was accepted on 2026-12-01; HTTP/HTTPS checks (ADR 0020) were added to v0.2 on 2026-12-03. v0.2 complete (2026-12-03, #18 and #19; manual ICMP run on Linux without privileges passed, see the probe runbook). v0.3 (Flutter Web dashboard) started 2026-12-03 with ADR 0009 (Flutter client stack); CI split by area on 2026-12-04 (#24). v0.3 complete (2026-12-04): design checkpoint (UX brief, screen specs, final tokens in `docs/design/`), the "Loop" logo, and the web client (`client/`) served by `goops-server`. Next: v0.4 (Desktop; Android deferred by the owner on 2026-12-10). First production host decided (ADR 0021), not deployed yet.
 - Quality bar (owner requirement): front-end must be polished, clean, easy to navigate and must not look AI-generated; back-end must be clean, precise and token-efficient to build with agents.
 
 ## Decided (source: owner brief)
@@ -16,7 +16,8 @@ If a skill needs a choice that is not under "Decided", it is OPEN: propose an AD
 | Backend | Go, REST API, WebSocket for realtime, modular monolith (no microservices for now) |
 | Agents | Go, lightweight services on monitored machines, secure communication with the server |
 | Database | PostgreSQL (devices, users, metrics, events, incidents) |
-| Infrastructure | Docker, Docker Compose, GitHub Actions CI/CD |
+| Infrastructure | Docker, Docker Compose (development), GitHub Actions CI/CD |
+| Production host | Small shared VPS (Oracle Cloud Always Free, Ubuntu, ~2 GB): `goops-server` as a native binary under systemd, native PostgreSQL 17 on localhost, Caddy for TLS, GoOps reachable only over the VPN (ADR 0021) |
 | Monitoring modes | Agentless (ICMP/ping, latency, packet loss, TCP ports, HTTP/HTTPS availability) and agent-based (CPU, RAM, storage, OS info, running services, extra metrics). Both coexist; agents are optional per device |
 | Topology | Central server + agents in different networks (HQ, branches, remote) |
 | Components | GoOps Client, GoOps API, GoOps Monitor Engine (scheduler + workers), GoOps Database, GoOps Agent Gateway, GoOps Agent |
@@ -50,7 +51,7 @@ Dashboard (online/offline, availability, latency charts, history); device manage
 | v0.1 | API, database, device registration |
 | v0.2 | ICMP, TCP and HTTP(S) monitoring |
 | v0.3 | Flutter Web dashboard |
-| v0.4 | Desktop and Mobile apps |
+| v0.4 | Desktop app (Android deferred) |
 | v0.5 | Go agent |
 | v0.6 | Multiple networks and agents |
 | v0.7 | Topology and incidents |
