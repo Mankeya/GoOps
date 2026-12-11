@@ -38,7 +38,7 @@ It is a study and portfolio project built the way a production system would be: 
 | History | Raw results (48 h window), hourly rollups (31 days), state transitions kept for SLA | Done (v0.2) |
 | Probe health | Single leader engine, ICMP self-test, DNS and ICMP breakers that mark results `unknown` instead of raising false alarms | Done (v0.2) |
 | Dashboard | Flutter Web: overview, devices, device detail with latency chart, networks, monitoring; light and dark themes | Done (v0.3) |
-| Desktop and Android apps | Same Flutter code on more platforms | Planned (v0.4) |
+| Desktop app | Same Flutter code on the desktop (Android deferred) | Planned (v0.4) |
 | Go agent | CPU, memory, disks and services from inside each host | Planned (v0.5) |
 | Remote agents per network | Probes that run inside each site | Planned (v0.6) |
 | Topology and incidents | Link map, incidents and alerts | Planned (v0.7) |
@@ -144,7 +144,7 @@ The interface was designed before it was built: a [UX brief](docs/design/ux-brie
 | OpenAPI 3, Redocly, oapi-codegen, swagger_parser | Contract-first API; Go server and Dart client generated from one file | [ADR 0006](docs/decisions/0006-openapi-tooling.md), [ADR 0009](docs/decisions/0009-flutter-stack.md) |
 | pro-bing | ICMP without root on Linux (unprivileged sockets) | [ADR 0016](docs/decisions/0016-icmp-probe.md) |
 | golang-jwt, bcrypt | Access tokens, password hashing | [ADR 0007](docs/decisions/0007-authentication.md) |
-| Flutter, Riverpod, go_router, fl_chart | Dashboard for Web (Desktop and Android next) | [ADR 0001](docs/decisions/0001-initial-decisions.md), [ADR 0009](docs/decisions/0009-flutter-stack.md) |
+| Flutter, Riverpod, go_router, fl_chart | Dashboard for Web (Desktop next) | [ADR 0001](docs/decisions/0001-initial-decisions.md), [ADR 0009](docs/decisions/0009-flutter-stack.md) |
 | Prometheus client_golang | Platform metrics on a separate local listener | [ADR 0015](docs/decisions/0015-platform-metrics.md) |
 | Docker Compose, GitHub Actions | Local stack, CI per area | [ADR 0012](docs/decisions/0012-windows-toolchain.md), [CI runbook](docs/runbooks/ci-cd.md) |
 
@@ -211,7 +211,7 @@ Rules for contributors and coding agents: [AGENTS.md](AGENTS.md). Project status
 | v0.1 | API, database, device registration | Done |
 | v0.2 | ICMP, TCP and HTTP(S) monitoring | Done |
 | v0.3 | Flutter Web dashboard | Done |
-| v0.4 | Desktop and Android apps | Next |
+| v0.4 | Desktop app (Android deferred) | Next |
 | v0.5 | Go agent | Planned |
 | v0.6 | Multiple networks and remote agents | Planned |
 | v0.7 | Topology and incidents | Planned |
